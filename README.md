@@ -6,7 +6,7 @@
 ## امکانات
 - صفحه خانه: نقشه تیره آفلاین، دکمه پاور بزرگ، «محافظت شده + تایمر»، بنر کمترین پینگ، سرعت واقعی دانلود/آپلود
 - کانفیگ رایگان: ساب‌های داخلی (xsparvin، 0xRadikal ایران، IwanaVeePN) با رفرش ساعتی، تست پینگ واقعی روی خط کاربر (Scout)، اتصال به بهترین + یادگیری محلی شبکه
-- ایمپورت کانفیگ/اشتراک: vless/trojan/vmess/ss/hysteria2/tuic/wireguard/openvpn و لینک اشتراک BPB
+- ایمپورت کانفیگ/اشتراک: vless/trojan/vmess/ss/hysteria2/tuic/naive/wireguard/amneziawg/openvpn و لینک اشتراک BPB
 - هسته‌ها: sing-box (مالک TUN، libbox در CI)، WireGuard واقعی، OpenVPN، پل hev-socks5-tunnel؛ بقیه موتورها مرحله‌ای دوتا‌دوتا (WARP/MASQUE، AmneziaWG، Psiphon، Lantern، Tor، Firefox/Arman، MasterDNS، VayDNS، thefeed، Xray برای پارامترهای PattNG، NaiveProxy…)
 - دانلودر گیت‌هاب: لیست ریلیز/فایل و دانلود سورس پروژه از داخل اپ
 - لاگ عیب‌یابی فارسی با دکمه کپی؛ هیچ کانفیگ/کلیدی لاگ نمی‌شود

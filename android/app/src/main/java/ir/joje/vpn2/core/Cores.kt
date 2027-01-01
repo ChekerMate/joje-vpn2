@@ -10,6 +10,7 @@ enum class CoreType(val fa: String, val desc: String, val bundled: Boolean) {
     WIREGUARD("WireGuard", "سریع و ساده؛ خامش راحت شناسایی می‌شود", true),
     OPENVPN("OpenVPN", "قدیمی و مطمئن؛ فایل .ovpn", false),
     SSH("SSH", "تونل SSH با سرور خودت، SOCKS5 داخلی", true),
+    AMNEZIAWG("AmneziaWG", "WireGuard مبهم‌شده (Jc/S/H/I)؛ ماژول دانلودی، کانفیگ .conf خودت", false),
     FIREFOX("فایرفاکس VPN", "حساب فایرفاکس، ۵۰ گیگ ماهانه (arman-vpn-client، GPLv3)", false),
 }
 

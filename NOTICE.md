@@ -9,3 +9,5 @@
 - hev-socks5-tunnel — MIT
 - Xray module (downloadable, modules/xray): libXray — XTLS, MIT; Xray-core — XTLS, MPL-2.0. Official release AAR, pinned tag + SHA-256 in .github/workflows/module-xray.yml
 - JSch (mwiede fork, com.github.mwiede:jsch) — SSH engine, Revised BSD (plus JZlib Revised BSD, jBCrypt ISC)
+- AmneziaWG module (downloadable, modules/amneziawg): amneziawg-go — amnezia-vpn, MIT. Pinned tag in modules/amneziawg/go.mod
+- NaiveProxy — bundled in sing-box libbox (with_naive_outbound, SagerNet cronet-go); NaiveProxy/Chromium cronet BSD-3-Clause

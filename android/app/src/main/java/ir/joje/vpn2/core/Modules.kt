@@ -22,7 +22,8 @@ object Modules {
             note = "fm/cs/fp ضد DPI"),
         Module("mihomo", "mihomo / Clash.Meta", "mihomo-arm64.zip", 40),
         Module("warp", "WARP / MASQUE", "warp-arm64.zip", 5, sha256 = "3491da0161e1c25f405b4732c7185839687c5847ccdeed81d866d02ba3dcd218", note = "ثبت رایگان WARP، بدون انتخاب کشور"),
-        Module("amneziawg", "AmneziaWG", "amneziawg-arm64.zip", 3),
+        Module("amneziawg", "AmneziaWG", "amneziawg-arm64.zip", 6,
+            note = "کانفیگ .conf با Jc/S/H/I؛ handshake واقعی بررسی می‌شود"),
         Module("psiphon", "Psiphon", "psiphon-arm64.zip", 20, note = "نیازمند شناسه اسپانسر"),
         Module("lantern", "Lantern", "lantern-arm64.zip", 30),
         Module("tor", "Tor + Snowflake", "tor-arm64.zip", 25),
@@ -32,7 +33,8 @@ object Modules {
         Module("openvpn", "OpenVPN3", "openvpn-arm64.zip", 5),
         Module("openconnect", "OpenConnect", "openconnect-arm64.zip", 4),
         Module("strongswan", "IKEv2 strongSwan", "strongswan-arm64.zip", 12),
-        Module("naive", "NaiveProxy", "naive-arm64.zip", 5),
+        // NaiveProxy is NOT a module: it is bundled in sing-box libbox
+        // (with_naive_outbound, verified in CI) — naive:// links just work.
     )
     fun dir(ctx: Context) = File(ctx.filesDir, "modules").apply { mkdirs() }
     fun installed(ctx: Context, m: Module) = File(dir(ctx), m.file).exists()

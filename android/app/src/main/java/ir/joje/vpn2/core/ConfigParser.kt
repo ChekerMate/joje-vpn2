@@ -7,10 +7,24 @@ import org.json.JSONObject
 /** Detects and validates imported configs/subscriptions. No credentials bundled. */
 object ConfigParser {
 
+    /** AmneziaWG .conf = WireGuard .conf + obfuscation fields (Jc…I5). */
+    fun isAmneziaWgConf(raw: String): Boolean =
+        raw.contains("[Interface]") && raw.contains("[Peer]") &&
+            Regex("(?im)^\\s*(Jc|Jmin|Jmax|S1|S2|S3|S4|H1|H2|H3|H4|I1|I2|I3|I4|I5)\\s*=")
+                .containsMatchIn(raw)
+
+    fun isNaiveLink(raw: String): Boolean {
+        val t = raw.trim().lowercase()
+        return t.startsWith("naive://") || t.startsWith("naive+https://")
+    }
+
     fun detect(raw: String): CoreType? {
         val t = raw.trim()
         return when {
             SshCore.isSshLink(t) -> CoreType.SSH
+            // NaiveProxy is bundled in sing-box libbox (with_naive_outbound).
+            isNaiveLink(t) -> CoreType.SING_BOX
+            isAmneziaWgConf(t) -> CoreType.AMNEZIAWG
             t.startsWith("vless://") || t.startsWith("trojan://") ||
                 t.startsWith("vmess://") || t.startsWith("ss://") ||
                 t.startsWith("hysteria2://") || t.startsWith("hy2://") ||
@@ -127,6 +141,8 @@ object ConfigParser {
     }
 
     fun nameOf(link: String): String {
+        if (isAmneziaWgConf(link)) return "AmneziaWG config"
+        if (link.contains("[Interface]")) return "WireGuard config"
         val hash = link.substringAfter('#', "")
         if (hash.isNotEmpty()) return try {
             URLDecoder.decode(hash, "UTF-8")
@@ -204,6 +220,33 @@ object ConfigParser {
                     "grpc" -> o.put("transport", JSONObject().put("type", "grpc")
                         .put("service_name", j.optString("path", "")))
                 }
+            }
+            "naive", "naive+https" -> {
+                // naive://user:pass@host:443?sni=host  (also naive+https://)
+                // Bundled in libbox via with_naive_outbound (cronet).
+                o.put("type", "naive")
+                // Re-parse host/port: generic parse above breaks on IPv6
+                // literals and userinfo containing ':'.
+                val authority = main.substringAfterLast('@')
+                if (authority.startsWith("[")) {
+                    o.put("server", authority.substringAfter('[').substringBefore(']'))
+                    o.put("server_port",
+                        authority.substringAfter("]:", "443").toIntOrNull() ?: 443)
+                }
+                val cred = if (main.contains('@')) main.substringBeforeLast('@') else ""
+                if (cred.isNotEmpty()) {
+                    o.put("username", URLDecoder.decode(cred.substringBefore(':'), "UTF-8"))
+                    if (cred.contains(':'))
+                        o.put("password", URLDecoder.decode(cred.substringAfter(':'), "UTF-8"))
+                }
+                if (params["quic"] == "1" || params["quic"] == "true") o.put("quic", true)
+                if (params["udp_over_tcp"] == "1" || params["udp_over_tcp"] == "true")
+                    o.put("udp_over_tcp", true)
+                params["quic_congestion_control"]?.let { o.put("quic_congestion_control", it) }
+                // Naive TLS supports only server_name/certificate/ech.
+                o.put("tls", JSONObject().put("enabled", true)
+                    .put("server_name", params["sni"] ?: params["server_name"]
+                        ?: o.optString("server", host)))
             }
             else -> throw IllegalArgumentException("پروتکل پشتیبانی نمی‌شود: $scheme")
         }

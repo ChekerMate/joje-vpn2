@@ -22,11 +22,13 @@ object ModuleCore {
                 "xray" -> try { XrayConfig.build(link ?: return@withContext "کانفیگ Xray انتخاب نشده") }
                     catch (e: Exception) { return@withContext "کانفیگ Xray خراب است: ${e.message}" }
                 "warp" -> File(context.filesDir, "warp").apply { mkdirs() }.absolutePath
+                "amneziawg" -> link?.takeIf { it.contains("[Interface]") }
+                    ?: return@withContext "کانفیگ AmneziaWG (.conf) انتخاب نشده"
                 else -> return@withContext "ماژول ناشناخته"
             }
             val statusFile = File(context.filesDir, "engine-$moduleId.status")
             statusFile.delete()
-            context.startService(Intent(context, EngineService::class.java).apply {
+            context.startService(Intent(context, serviceClass(moduleId)).apply {
                 action = EngineService.ACTION_START
                 putExtra(EngineService.EXTRA_MODULE, moduleId)
                 putExtra(EngineService.EXTRA_ARG, arg)
@@ -57,9 +59,19 @@ object ModuleCore {
             "${m.fa} در حال اتصال است…"
         }
 
+    /** Each module runs in its own process (own Go runtime). */
+    fun serviceClass(moduleId: String): Class<*> = when (moduleId) {
+        "xray" -> EngineServiceXray::class.java
+        "warp" -> EngineServiceWarp::class.java
+        "amneziawg" -> EngineServiceAmneziaWg::class.java
+        else -> EngineService::class.java
+    }
+
     fun stop(context: Context) {
-        context.startService(Intent(context, EngineService::class.java).apply {
-            action = EngineService.ACTION_STOP
-        })
+        for (id in listOf("xray", "warp", "amneziawg")) {
+            context.startService(Intent(context, serviceClass(id)).apply {
+                action = EngineService.ACTION_STOP
+            })
+        }
     }
 }

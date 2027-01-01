@@ -18,6 +18,8 @@
             android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false">
             <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
         </service>
-        <service android:name=".core.EngineService" android:exported="false" android:process=":engine" />
+        <service android:name=".core.EngineServiceXray" android:exported="false" android:process=":engine_xray" />
+        <service android:name=".core.EngineServiceWarp" android:exported="false" android:process=":engine_warp" />
+        <service android:name=".core.EngineServiceAmneziaWg" android:exported="false" android:process=":engine_amneziawg" />
     </application>
 </manifest>

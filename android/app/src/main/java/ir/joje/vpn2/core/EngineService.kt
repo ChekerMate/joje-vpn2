@@ -9,7 +9,7 @@ import android.os.IBinder
  * in manifest). Engine exposes local SOCKS5; main process sing-box TUN points
  * its outbound at that SOCKS5. Status written to a file main process reads.
  */
-class EngineService : Service() {
+open class EngineService : Service() {
     companion object {
         const val ACTION_START = "ir.joje.vpn2.ENGINE_START"
         const val ACTION_STOP = "ir.joje.vpn2.ENGINE_STOP"
@@ -42,3 +42,11 @@ class EngineService : Service() {
 
     override fun onDestroy() { ModuleLoader.stop(); super.onDestroy() }
 }
+
+/** One service class per engine process: each gomobile module carries its
+ *  own Go runtime, so Xray/WARP/AmneziaWG must never share a process with
+ *  each other or with libbox (see ENGINES.md). Manifest assigns the
+ *  android:process per subclass. */
+class EngineServiceXray : EngineService()
+class EngineServiceWarp : EngineService()
+class EngineServiceAmneziaWg : EngineService()

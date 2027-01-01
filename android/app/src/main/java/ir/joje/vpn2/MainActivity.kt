@@ -105,6 +105,8 @@ fun App() {
                 else -> SingBoxCore()
             }
             val msg = when {
+                p.core == CoreType.AMNEZIAWG || ConfigParser.isAmneziaWgConf(p.raw) ->
+                    ModuleCore.start(ctx, "amneziawg", p.raw)
                 Pattng.needsXray(p.raw) -> ModuleCore.start(ctx, "xray", p.raw)
                 p.core == CoreType.SSH -> SshCore.start(ctx, Profile(p.name, p.core, p.raw))
                 else -> core.start(ctx, Profile(p.name, p.core, p.raw))
@@ -562,7 +564,7 @@ fun ProfileTab(ctx: Context, count: Int) {
             Text("ذخیره ایمیل") } }
         item { Text("هسته فایرفاکس مرحله ۴ می‌آید؛ رمزت را اینجا نزن، ورود داخل خود هسته انجام می‌شود.",
             color = Muted, fontSize = 13.sp) }
-        item { Text("جوجه VPN نسخه ۱.۰.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
+        item { Text("جوجه VPN نسخه ۱.۳.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
     }
 }
 

@@ -20,6 +20,7 @@ object ModuleLoader {
     fun entryClass(id: String) = when (id) {
         "xray" -> "ir.joje.module.xray.XrayModule"
         "warp" -> "ir.joje.module.warp.WarpModule"
+        "amneziawg" -> "ir.joje.module.amneziawg.AmneziaWgModule"
         else -> null
     }
 
