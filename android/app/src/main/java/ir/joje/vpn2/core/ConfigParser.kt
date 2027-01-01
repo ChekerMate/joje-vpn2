@@ -10,6 +10,7 @@ object ConfigParser {
     fun detect(raw: String): CoreType? {
         val t = raw.trim()
         return when {
+            SshCore.isSshLink(t) -> CoreType.SSH
             t.startsWith("vless://") || t.startsWith("trojan://") ||
                 t.startsWith("vmess://") || t.startsWith("ss://") ||
                 t.startsWith("hysteria2://") || t.startsWith("hy2://") ||

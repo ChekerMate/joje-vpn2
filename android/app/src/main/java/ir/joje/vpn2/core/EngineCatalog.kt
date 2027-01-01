@@ -18,12 +18,12 @@ data class Engine(val name: String, val fa: String, val status: EngineStatus)
 
 object EngineCatalog {
     val engines = listOf(
-        Engine("Xray / V2Ray", "برای پارامترهای PattNG (fm/cs/fp) لازم است؛ پارسر نگهشان می‌دارد، هسته مرحله بعد", EngineStatus.CONFIG),
+        Engine("Xray / V2Ray", "ماژول دانلودی ۱۲ مگ؛ پارامترهای PattNG (fm/cs/fp) را پاس می‌دهد", EngineStatus.REAL),
         Engine("sing-box", "همان پروتکل‌ها + Hysteria2/TUIC؛ مالک TUN، روش اصلی ما (BPB)", EngineStatus.REAL),
         Engine("WireGuard", "سریع و ساده؛ خامش راحت شناسایی می‌شود", EngineStatus.REAL),
         Engine("OpenVPN", "فایل .ovpn خودت", EngineStatus.CONFIG),
         Engine("AmneziaWG / Amnezia", "WireGuard مبهم‌شده + Hysteria2", EngineStatus.OWN_ACCOUNT),
-        Engine("WARP / MASQUE", "Cloudflare WARP و WARP-in-WARP با انتخاب کشور خروجی", EngineStatus.OWN_ACCOUNT),
+        Engine("WARP / MASQUE", "ماژول دانلودی ۵ مگ؛ ثبت رایگان WARP، بدون انتخاب کشور", EngineStatus.REAL),
         Engine("Outline", "کلید ss:// خودت", EngineStatus.CONFIG),
         Engine("Proton VPN", "سرور رایگان با اکانت خودت، پروتکل Stealth", EngineStatus.EXTERNAL),
         Engine("Windscribe", "با اکانت خودت", EngineStatus.OWN_ACCOUNT),
@@ -50,7 +50,7 @@ object EngineCatalog {
         Engine("VayDNS / dnstt", "تونل DNS، مرحله ۵", EngineStatus.PLANNED),
         Engine("thefeed", "خواندن تلگرام فقط با DNS در قطع کامل؛ پشتیبان نت ملی", EngineStatus.PLANNED),
         Engine("NaiveProxy", "مرحله ۶ با Xray", EngineStatus.PLANNED),
-        Engine("SSH / SOCKS5 دستی", "با سرور خودت", EngineStatus.PLANNED),
+        Engine("SSH / SOCKS5 دستی", "با سرور خودت؛ ssh://user:pass@host بچسبان، کلید سرور اول تأیید می‌شود", EngineStatus.REAL),
         Engine("OpenConnect / IKEv2", "با سرور خودت، اولویت پایین", EngineStatus.PLANNED),
         Engine("دانلودر گیت‌هاب", "ریلیز و سورس پروژه از داخل اپ", EngineStatus.REAL),
         Engine("Gereh-like Messenger", "پیام‌رسان گوشی‌به‌گوشی بدون سرور", EngineStatus.PLANNED),

@@ -5,7 +5,7 @@ android {
     defaultConfig {
         applicationId = "ir.joje.vpn2"
         minSdk = 26; targetSdk = 34
-        versionCode = 2; versionName = "1.1.0"
+        versionCode = 3; versionName = "1.2.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
@@ -16,6 +16,9 @@ android {
 }
 dependencies {
     implementation("com.wireguard.android:tunnel:1.0.20230706")
+    // SSH engine (SshCore): pure-Java JSch, no transitive deps, ~720 KB jar.
+    // Pinned to latest Maven Central release checked 2027-01-01.
+    implementation("com.github.mwiede:jsch:2.28.10")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     val bom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(bom); androidTestImplementation(bom)

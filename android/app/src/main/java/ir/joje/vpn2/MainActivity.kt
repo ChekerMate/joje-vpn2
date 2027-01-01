@@ -70,13 +70,17 @@ fun App() {
     var profiles by remember { mutableStateOf(loadProfiles(ctx)) }
     var selected by remember { mutableStateOf(profiles.firstOrNull()) }
     var ranked by remember { mutableStateOf<List<Subs.Ranked>>(emptyList()) }
+    var geo by remember { mutableStateOf<ir.joje.vpn2.core.IpGeo.Info?>(null) }
     var downRate by remember { mutableStateOf("0 KB/s") }
     var upRate by remember { mutableStateOf("0 KB/s") }
     var downTotal by remember { mutableStateOf("0 KB") }
     var upTotal by remember { mutableStateOf("0 KB") }
 
     LaunchedEffect(connected) {
-        if (!connected) { seconds = 0; return@LaunchedEffect }
+        if (!connected) { seconds = 0; geo = null; return@LaunchedEffect }
+        launch(Dispatchers.IO) { delay(1500); val g = ir.joje.vpn2.core.IpGeo.fetch()
+            withContext(Dispatchers.Main) { geo = g
+                if (g == null) status = "وصل شد ✅ ولی IP عمومی خوانده نشد" } }
         val startRx = TrafficStats.getTotalRxBytes(); val startTx = TrafficStats.getTotalTxBytes()
         var lastRx = startRx; var lastTx = startTx
         while (true) {
@@ -100,8 +104,11 @@ fun App() {
                 CoreType.FIREFOX -> FirefoxCore()
                 else -> SingBoxCore()
             }
-            val msg = if (Pattng.needsXray(p.raw)) ModuleCore.start(ctx, "xray", p.raw)
-                else core.start(ctx, Profile(p.name, p.core, p.raw))
+            val msg = when {
+                Pattng.needsXray(p.raw) -> ModuleCore.start(ctx, "xray", p.raw)
+                p.core == CoreType.SSH -> SshCore.start(ctx, Profile(p.name, p.core, p.raw))
+                else -> core.start(ctx, Profile(p.name, p.core, p.raw))
+            }
             status = msg
             connected = msg.contains("✅") || core.state == CoreState.RUNNING
             connecting = false
@@ -111,7 +118,7 @@ fun App() {
     }
     fun disconnect() {
         scope.launch {
-            SingBoxCore().stop(ctx); WireGuardCore().stop(ctx); ModuleCore.stop(ctx)
+            SingBoxCore().stop(ctx); WireGuardCore().stop(ctx); ModuleCore.stop(ctx); SshCore.stop(ctx)
             connected = false; status = "قطع شد"
         }
     }
@@ -150,7 +157,7 @@ fun App() {
     }) { pad ->
         Box(Modifier.padding(pad).fillMaxSize().background(Color.Black)) {
             when (tab) {
-                0 -> Home(connected, connecting, seconds, selected, status,
+                0 -> Home(connected, connecting, seconds, selected, status, geo,
                     downRate, upRate, downTotal, upTotal,
                     onPower = { if (connected) disconnect() else selected?.let { connect(it) } ?: lowestPing() },
                     onLowest = { lowestPing() }, onPick = { tab = 1 })
@@ -173,7 +180,7 @@ fun fmtTime(s: Int) = "%02d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60)
 
 @Composable
 fun Home(connected: Boolean, connecting: Boolean, seconds: Int, selected: UiProfile?,
-         status: String, dr: String, ur: String, dt: String, ut: String,
+         status: String, geo: ir.joje.vpn2.core.IpGeo.Info?, dr: String, ur: String, dt: String, ut: String,
          onPower: () -> Unit, onLowest: () -> Unit, onPick: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -188,7 +195,11 @@ fun Home(connected: Boolean, connecting: Boolean, seconds: Int, selected: UiProf
                 if (connected) Text("  |  ${fmtTime(seconds)}", fontSize = 20.sp, color = Muted)
             }
         }
-        item { MapCanvas(connected, selected?.name ?: "") }
+        item { WorldMap(connected, geo) }
+        if (connected) item {
+            Text(if (geo != null) "IP شما: ${geo.ip} • ${geo.country}${if (geo.city.isNotEmpty()) "، ${geo.city}" else ""}"
+                 else "در حال خواندن IP عمومی…", color = Teal, fontSize = 14.sp)
+        }
         item {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(168.dp).clip(CircleShape)

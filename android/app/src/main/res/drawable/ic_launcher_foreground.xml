@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- teal ring -->
+    <path android:pathData="M54,14 a40,40 0,1 0,0.1 0 M54,22 a32,32 0,1 1,-0.1 0"
+        android:fillColor="#00E5C7" android:fillType="evenOdd"/>
+    <!-- chick body -->
+    <path android:pathData="M54,34 m-17,0 a17,19 0,1 0,34 0 a17,19 0,1 0,-34 0"
+        android:fillColor="#FFB800"/>
+    <!-- wing -->
+    <path android:pathData="M42,58 q10,8 20,2 q-8,10 -20,6 z" android:fillColor="#F59E0B"/>
+    <!-- eye -->
+    <path android:pathData="M60,48 m-3,0 a3,3 0,1 0,6 0 a3,3 0,1 0,-6 0" android:fillColor="#111111"/>
+    <!-- beak -->
+    <path android:pathData="M68,54 l10,3 l-10,4 z" android:fillColor="#FF6B35"/>
+    <!-- tuft -->
+    <path android:pathData="M50,36 q2,-8 8,-10 q-1,6 -3,9 z" android:fillColor="#FFD54F"/>
+</vector>

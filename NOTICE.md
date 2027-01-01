@@ -8,3 +8,4 @@
 - thefeed (sartoopjj) — DNS feed backup concept
 - hev-socks5-tunnel — MIT
 - Xray module (downloadable, modules/xray): libXray — XTLS, MIT; Xray-core — XTLS, MPL-2.0. Official release AAR, pinned tag + SHA-256 in .github/workflows/module-xray.yml
+- JSch (mwiede fork, com.github.mwiede:jsch) — SSH engine, Revised BSD (plus JZlib Revised BSD, jBCrypt ISC)

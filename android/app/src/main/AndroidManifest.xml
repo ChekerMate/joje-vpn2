@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:label="جوجه VPN" android:icon="@drawable/ic_launcher"
+    <application android:label="جوجه VPN" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true" android:theme="@style/Theme.JojeVPN2">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

@@ -9,6 +9,7 @@ enum class CoreType(val fa: String, val desc: String, val bundled: Boolean) {
     SING_BOX("sing-box", "VLESS/REALITY، Trojan، Hysteria2، Shadowsocks — روش اصلی ما (BPB)", false),
     WIREGUARD("WireGuard", "سریع و ساده؛ خامش راحت شناسایی می‌شود", true),
     OPENVPN("OpenVPN", "قدیمی و مطمئن؛ فایل .ovpn", false),
+    SSH("SSH", "تونل SSH با سرور خودت، SOCKS5 داخلی", true),
     FIREFOX("فایرفاکس VPN", "حساب فایرفاکس، ۵۰ گیگ ماهانه (arman-vpn-client، GPLv3)", false),
 }
 
