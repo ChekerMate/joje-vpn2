@@ -7,7 +7,7 @@ import java.util.zip.ZipFile
 
 /**
  * Loads a downloaded engine module (zip: module.json + classes.dex +
- * lib/arm64-v8a/*.so) in THIS process. Callers must run in a dedicated
+ * native .so libs) in THIS process. Callers must run in a dedicated
  * android:process per engine family — gomobile AARs each embed a Go runtime
  * and collide with libbox in the main process (see ENGINES.md).
  * Entry class contract (reflection): no-arg ctor, int start(String arg)
