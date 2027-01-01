@@ -1,0 +1,4 @@
+-keep class io.nekohasekai.libbox.** { *; }
+-keep class com.wireguard.** { *; }
+-keep class ir.joje.vpn2.core.** { *; }
+-dontwarn io.nekohasekai.libbox.**
