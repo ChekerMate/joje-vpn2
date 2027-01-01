@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work/classes
-          javac -source 8 -target 8 -encoding UTF-8 \
+          javac -g -source 8 -target 8 -encoding UTF-8 \
             -cp work/aar/classes.jar \
             -d work/classes \
             modules/xray/src/ir/joje/module/xray/XrayModule.java
@@ -58,11 +58,17 @@ jobs:
       - name: Dex wrapper + AAR classes (d8, arm64 module)
         run: |
           set -euo pipefail
-          mkdir -p work/dex
+          mkdir -p work/dex work/all
+          unzip -o -q work/aar/classes.jar -d work/all
+          rm -rf work/all/META-INF
+          cp -r work/classes/* work/all/
+          (cd work/all && jar cf ../merged.jar .)
+          unzip -l work/merged.jar | head -50
           "$ANDROID_HOME/build-tools/34.0.0/d8" --release --min-api 26 \
+            --no-desugaring \
             --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
             --output work/dex \
-            work/aar/classes.jar $(find work/classes -name '*.class')
+            work/merged.jar
           test -s work/dex/classes.dex
           "$ANDROID_HOME/build-tools/34.0.0/dexdump" work/dex/classes.dex > work/dexdump.txt
           grep -m1 'Lir/joje/module/xray/XrayModule;' work/dexdump.txt
