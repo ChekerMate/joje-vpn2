@@ -28,9 +28,8 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;$NDK_VERSION"
       - name: Install gomobile
-        env:
-          ANDROID_NDK_HOME: "${{ env.ANDROID_HOME }}/ndk/28.0.13004108"
         run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
           go install golang.org/x/mobile/cmd/gomobile@latest
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           "$(go env GOPATH)/bin/gomobile" init
@@ -41,11 +40,12 @@ jobs:
           go mod tidy
           go list -m github.com/Diniboy1123/usque
           go vet ./facade/
+          # gomobile bind requires x/mobile in the module graph (tool directive)
+          go get -tool golang.org/x/mobile/cmd/gobind@latest
       - name: gomobile bind android/arm64 api26
         working-directory: modules/warp
-        env:
-          ANDROID_NDK_HOME: "${{ env.ANDROID_HOME }}/ndk/28.0.13004108"
         run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
           gomobile bind -target=android/arm64 -androidapi 26 -ldflags="-s -w" -o /tmp/warp.aar ./facade
           ls -la /tmp/warp.aar
           unzip -l /tmp/warp.aar
