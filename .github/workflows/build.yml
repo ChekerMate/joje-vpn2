@@ -96,6 +96,8 @@ jobs:
           test -s /tmp/openssl-android/lib/libcrypto.a
           cd /tmp/slipstream-rust
           export OPENSSL_ROOT_DIR=/tmp/openssl-android
+          export OPENSSL_DIR=/tmp/openssl-android
+          export OPENSSL_LIB_DIR=/tmp/openssl-android/lib
           export OPENSSL_INCLUDE_DIR=/tmp/openssl-android/include
           export OPENSSL_SSL_LIBRARY=/tmp/openssl-android/lib/libssl.a
           export OPENSSL_CRYPTO_LIBRARY=/tmp/openssl-android/lib/libcrypto.a
