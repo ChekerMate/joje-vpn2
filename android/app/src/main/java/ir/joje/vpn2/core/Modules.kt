@@ -39,7 +39,7 @@ object Modules {
             sha256 = "166845023fa91992dd0dcd9992d92e85bd0ef74977e37d63e831f4a14b1994ef",
             note = "تلگرام و خبر فقط با DNS؛ کانفیگ عمومی داخلی، VPN نیست"),
         Module("openvpn", "OpenVPN3", "openvpn-arm64.zip", 3, sha256 = "26e2aa2622b61073dbed922af3d6cec8564b056d4afbd8968749d32086140a6f", = "فایل .ovpn خودت؛ مالک TUN است و sing-box را دور می‌زند"),
-        Module("openconnect", "OpenConnect (AnyConnect/GP/Pulse)", "openconnect-arm64.zip", 4, note = "مالک TUN؛ سرور و اکانت خودت لازم دارد؛ SAML ندارد؛ روی سرور واقعی تست نشده"),
+        Module("openconnect", "OpenConnect (AnyConnect/GP/Pulse)", "openconnect-arm64.zip", 4, sha256 = "d577d66f4788484c551a5dd3b5609a8bd128a716546e5b6e2b7a641bb01a4a6f", note = "مالک TUN؛ سرور و اکانت خودت لازم دارد؛ SAML ندارد؛ روی سرور واقعی تست نشده"),
         Module("strongswan", "IKEv2 strongSwan", "strongswan-arm64.zip", 12, sha256 = "b2356af049f5dffb49cda445d34fa0c94a5673a6c020f7a5574d0337e9c95c34", = "⚠️ هنوز وصل نمی‌شود؛ فقط کتابخانه بومی ساخته شده — برای IKEv2 از اپ رسمی strongSwan استفاده کن"),
         // NaiveProxy is NOT a module: it is bundled in sing-box libbox
         // (with_naive_outbound, verified in CI) — naive:// links just work.
