@@ -5,7 +5,7 @@ android {
     defaultConfig {
         applicationId = "ir.joje.vpn2"
         minSdk = 26; targetSdk = 34
-        versionCode = 5; versionName = "1.4.0"
+        versionCode = 6; versionName = "1.5.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }

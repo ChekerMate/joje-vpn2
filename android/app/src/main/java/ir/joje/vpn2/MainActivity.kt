@@ -11,6 +11,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -41,7 +42,9 @@ import kotlinx.coroutines.*
 import java.io.File
 
 val Teal = Color(0xFF00E5C0); val Pink = Color(0xFFE91E63); val Purple = Color(0xFF7B1FA2)
-val CardBg = Color(0xFF141414); val Muted = Color(0xFF9E9E9E)
+// MLM-inspired palette (own implementation; mlmvpn credited in README).
+val Slate = Color(0xFF1B2027); val Blue = Color(0xFF2E7CF6); val Green = Color(0xFF22C55E)
+val CardBg = Color(0xFF242B36); val Muted = Color(0xFF9AA7B8)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,7 +52,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MaterialTheme(colorScheme = darkColorScheme(
-                    primary = Teal, background = Color.Black, surface = CardBg,
+                    primary = Blue, background = Slate, surface = CardBg,
                     onBackground = Color.White, onSurface = Color.White)) { App() }
             }
         }
@@ -93,6 +96,7 @@ fun App() {
     }
 
     fun connect(p: UiProfile) {
+        selected = p; tab = 0
         val act = ctx as Activity
         val prep = VpnService.prepare(ctx)
         if (prep != null) { act.startActivityForResult(prep, 7); status = "اجازه VPN را بده و دوباره بزن"; return }
@@ -142,11 +146,41 @@ fun App() {
         }
     }
 
-    Scaffold(containerColor = Color.Black, bottomBar = {
-        NavigationBar(containerColor = Color(0xFF0A0A0A)) {
-            listOf("VPN" to Icons.Filled.PowerSettingsNew, "کانفیگ‌ها" to Icons.Filled.Star,
-                "موتورها" to Icons.Filled.Speed, "دانلودر" to Icons.Filled.Download,
-                "راهنما" to Icons.Filled.Help, "پروفایل" to Icons.Filled.Person
+    fun connectModule(id: String) {
+        val m = Modules.catalog.first { it.id == id }
+        if (!Modules.installed(ctx, m)) {
+            tab = 2; status = "اول ماژول ${m.fa} را از این صفحه دانلود کن (${m.sizeMb} مگ)"
+            return
+        }
+        tab = 0; connecting = true
+        status = if (id == "tor") "در حال اتصال Tor با Snowflake… تا ۲ دقیقه صبر کن 🐢"
+                 else "در حال اتصال ${m.fa}…"
+        scope.launch(Dispatchers.IO) {
+            val r = ModuleCore.start(ctx, id)
+            withContext(Dispatchers.Main) {
+                status = r; connected = r.contains("✅"); connecting = false
+            }
+        }
+    }
+    fun onTile(id: String) {
+        when (id) {
+            "lowest" -> lowestPing()
+            "configs", "wireguard", "ssh" -> tab = 1
+            "tor", "warp" -> connectModule(id)
+            "xray", "amneziawg", "engines" -> tab = 2
+            "downloader" -> tab = 3
+            "guide" -> tab = 4
+            "profile" -> tab = 5
+        }
+    }
+
+    Scaffold(containerColor = Slate, bottomBar = {
+        Box(Modifier.fillMaxWidth().background(Slate)
+            .padding(horizontal = 14.dp, vertical = 10.dp)) {
+        NavigationBar(containerColor = CardBg,
+            modifier = Modifier.clip(RoundedCornerShape(28.dp))) {
+            listOf("خانه" to Icons.Filled.Home, "کانفیگ‌ها" to Icons.Filled.Star,
+                "موتورها" to Icons.Filled.Speed, "دانلودر" to Icons.Filled.Download
             ).forEachIndexed { i, (label, icon) ->
                 NavigationBarItem(selected = tab == i, onClick = { tab = i },
                     icon = { Icon(icon, label) }, label = { Text(label, fontSize = 11.sp) },
@@ -156,15 +190,17 @@ fun App() {
                         unselectedTextColor = Muted))
             }
         }
+        }
     }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize().background(Color.Black)) {
+        Box(Modifier.padding(pad).fillMaxSize().background(Slate)) {
             when (tab) {
                 0 -> Home(connected, connecting, seconds, selected, status, geo,
                     downRate, upRate, downTotal, upTotal,
                     onPower = { if (connected) disconnect() else selected?.let { connect(it) } ?: lowestPing() },
-                    onLowest = { lowestPing() }, onPick = { tab = 1 })
-                1 -> Configs(profiles, ranked, status,
-                    onSelect = { selected = it; tab = 0 },
+                    onLowest = { lowestPing() }, onPick = { tab = 1 },
+                    onTile = { onTile(it) })
+                1 -> Configs(profiles, ranked, status, selected,
+                    onSelect = { connect(it) },
                     onAdd = { profiles = profiles + it; saveProfiles(ctx, profiles) },
                     onScout = { lowestPing() })
                 2 -> Engines()
@@ -183,102 +219,135 @@ fun fmtTime(s: Int) = "%02d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60)
 @Composable
 fun Home(connected: Boolean, connecting: Boolean, seconds: Int, selected: UiProfile?,
          status: String, geo: ir.joje.vpn2.core.IpGeo.Info?, dr: String, ur: String, dt: String, ut: String,
-         onPower: () -> Unit, onLowest: () -> Unit, onPick: () -> Unit) {
+         onPower: () -> Unit, onLowest: () -> Unit, onPick: () -> Unit,
+         onTile: (String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // MLM-style connection card (own implementation, design inspired
+        // by mlmvpn/mlmvpn_android — credited in README/NOTICE).
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (connected) Icons.Filled.Lock else Icons.Filled.LockOpen, null,
-                    tint = if (connected) Teal else Muted)
-                Spacer(Modifier.width(8.dp))
-                Text(if (connected) "محافظت شده" else "محافظت نشده",
-                    fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                if (connected) Text("  |  ${fmtTime(seconds)}", fontSize = 20.sp, color = Muted)
-            }
-        }
-        item { WorldMap(connected, geo) }
-        if (connected) item {
-            Text(if (geo != null) "IP شما: ${geo.ip} • ${geo.country}${if (geo.city.isNotEmpty()) "، ${geo.city}" else ""}"
-                 else "در حال خواندن IP عمومی…", color = Teal, fontSize = 14.sp)
-        }
-        item {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(168.dp).clip(CircleShape)
-                    .background(Color.Black)
-                    .clickable { onPower() }, contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(168.dp)) {
-                        drawCircle(color = when { connected -> Teal; connecting -> Color(0xFFFFB800); else -> Color(0xFF2A2A2A) },
-                            style = Stroke(width = 10f))
+            Card(shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = CardBg),
+                modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
+                            .background(Blue), contentAlignment = Alignment.Center) {
+                            Text("🐣", fontSize = 26.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(selected?.name ?: "جوجه VPN",
+                                fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text("آخرین روش استفاده‌شده: ${selected?.core?.fa ?: "sing-box"}",
+                                color = Muted, fontSize = 13.sp)
+                        }
+                        Box(Modifier.clip(RoundedCornerShape(50))
+                            .background(if (connected) Green else Color(0xFF3A4353))
+                            .padding(horizontal = 14.dp, vertical = 6.dp)) {
+                            Text(when { connected -> "وصل"; connecting -> "در حال اتصال…"; else -> "قطع" },
+                                color = Color.White, fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Icon(Icons.Filled.PowerSettingsNew, "اتصال", Modifier.size(72.dp),
-                        tint = when { connected -> Teal; connecting -> Color(0xFFFFB800); else -> Muted })
-                }
-            }
-        }
-        item { Text(status, color = Muted, modifier = Modifier.fillMaxWidth()) }
-        item {
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(Brush.horizontalGradient(listOf(Pink, Purple)))
-                .clickable { onLowest() }.padding(16.dp)) {
-                Column {
-                    Text("⚡ کمترین پینگ", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("کانفیگ رایگان: ساب‌های داخلی + تست واقعی روی خط تو + پشتیبان خودکار",
-                        fontSize = 13.sp, color = Color(0xFFFFE0EC))
-                }
-            }
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg),
-                modifier = Modifier.fillMaxWidth().clickable { onPick() }) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(flagOf(selected?.name ?: ""), fontSize = 28.sp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("کانفیگ انتخاب‌شده", color = Muted, fontSize = 13.sp)
-                        Text(selected?.name ?: "هنوز انتخاب نشده — کمترین پینگ را بزن",
-                            fontWeight = FontWeight.Bold)
+                    WorldMap(connected, geo)
+                    if (connected) Text(
+                        if (geo != null) "IP شما: ${geo.ip} • ${geo.country}${if (geo.city.isNotEmpty()) "، ${geo.city}" else ""} • ${fmtTime(seconds)}"
+                        else "در حال خواندن IP عمومی…", color = Teal, fontSize = 14.sp)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(132.dp).clip(CircleShape)
+                                .background(when { connected -> Green; connecting -> Color(0xFFFFB800); else -> Blue })
+                                .clickable { onPower() },
+                                contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(Icons.Filled.PowerSettingsNew,
+                                        if (connected) "قطع" else "اتصال",
+                                        Modifier.size(46.dp), tint = Color.White)
+                                    Text(if (connected) "قطع" else "اتصال",
+                                        color = Color.White, fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(if (connected) "محافظت شده‌ای 🐣"
+                                 else "دکمه آبی را بزن، یا از موتورهای پایین یکی را انتخاب کن",
+                                color = Muted, fontSize = 13.sp)
+                        }
                     }
-                    Icon(Icons.Filled.ChevronLeft, null, tint = Muted)
-                }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Card(colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("موتور اتصال", color = Muted, fontSize = 13.sp)
-                        Text(selected?.core?.fa ?: "sing-box", fontWeight = FontWeight.Bold)
-                    }
-                }
-                Card(colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("زمان محافظت", color = Muted, fontSize = 13.sp)
-                        Text(fmtTime(seconds), fontWeight = FontWeight.Bold)
+                    Text(status, color = Muted, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("⬇ $dr ($dt)", color = Muted, fontSize = 13.sp)
+                        Text("⬆ $ur ($ut)", color = Muted, fontSize = 13.sp)
                     }
                 }
             }
         }
+        // Search pill + page dots (MLM home affordances, ours navigate).
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Card(colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("⬇ دانلود", color = Muted, fontSize = 13.sp)
-                        Text(dr, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(dt, color = Muted, fontSize = 12.sp)
-                    }
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+                .background(CardBg).clickable { onPick() }
+                .padding(horizontal = 18.dp, vertical = 13.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Search, null, tint = Muted)
+                    Spacer(Modifier.width(10.dp))
+                    Text("جستجو در کانفیگ‌ها و ساب‌های رایگان…", color = Muted)
                 }
-                Card(colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("⬆ آپلود", color = Muted, fontSize = 13.sp)
-                        Text(ur, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text(ut, color = Muted, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Blue))
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF3A4353)))
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF3A4353)))
+            }
+        }
+        // iPhone-style engine grid: squircle tiles, Persian labels.
+        item {
+            val tiles = listOf(
+                Tile("lowest", "کمترین پینگ", Icons.Filled.Bolt, Color(0xFFFF9500)),
+                Tile("configs", "کانفیگ رایگان", Icons.Filled.CardGiftcard, Color(0xFF34C759)),
+                Tile("tor", "تور", Icons.Filled.VisibilityOff, Color(0xFF7D4698)),
+                Tile("warp", "وارپ", Icons.Filled.Cloud, Color(0xFFF6821F)),
+                Tile("xray", "Xray", Icons.Filled.RocketLaunch, Color(0xFF0A84FF)),
+                Tile("amneziawg", "AmneziaWG", Icons.Filled.Shield, Color(0xFF30B0C7)),
+                Tile("wireguard", "وایرگارد", Icons.Filled.Lock, Color(0xFF88171A)),
+                Tile("ssh", "SSH", Icons.Filled.Terminal, Color(0xFF48484A)),
+                Tile("engines", "موتورها", Icons.Filled.Speed, Color(0xFF5E5CE6)),
+                Tile("downloader", "دانلودر گیت‌هاب", Icons.Filled.Download, Color(0xFF24292E)),
+                Tile("guide", "راهنما", Icons.Filled.Help, Color(0xFF64D2FF)),
+                Tile("profile", "پروفایل", Icons.Filled.Person, Color(0xFFFF6482)),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                tiles.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        row.forEach { t ->
+                            Column(Modifier.width(76.dp).clickable { onTile(t.id) },
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(62.dp).clip(RoundedCornerShape(22.dp))
+                                    .background(t.color),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(t.icon, t.label, Modifier.size(30.dp),
+                                        tint = Color.White)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(t.label, fontSize = 12.sp, color = Color.White,
+                                    maxLines = 1)
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+data class Tile(val id: String, val label: String,
+                val icon: androidx.compose.ui.graphics.vector.ImageVector,
+                val color: Color)
 
 fun flagOf(name: String): String {
     val n = name.lowercase()
@@ -331,14 +400,73 @@ fun MapCanvas(connected: Boolean, name: String) {
 }
 
 @Composable
+fun RankedRow(r: Subs.Ranked, isSelected: Boolean, isBest: Boolean,
+              onSelect: (UiProfile) -> Unit) {
+    Card(shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        modifier = Modifier.fillMaxWidth()
+            .then(if (isSelected || isBest)
+                Modifier.border(2.dp, Teal, RoundedCornerShape(18.dp)) else Modifier)
+            .clickable { onSelect(UiProfile(r.name, r.link, CoreType.SING_BOX)) }) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (r.ms != null) Green else Color(0xFF3A4353)),
+                contentAlignment = Alignment.Center) {
+                Icon(if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.Public,
+                    null, tint = Color.White)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${flagOf(r.name)} ${r.name}" +
+                    if (isBest) "  ⭐ بهترین" else "",
+                    fontWeight = FontWeight.Bold)
+                Text("${r.sub}${if (Pattng.needsXray(r.link)) " • PattNG/Xray" else ""}" +
+                    if (isSelected) " • انتخاب شد ✅" else " • بزن تا وصل شود",
+                    color = if (isSelected) Teal else Muted, fontSize = 12.sp)
+            }
+            Text(if (r.ms != null) "${r.ms}ms" else "نرسید",
+                color = if (r.ms != null) Teal else Pink,
+                fontWeight = FontWeight.Bold)
+            Icon(Icons.Filled.ChevronLeft, null, tint = Muted)
+        }
+    }
+}
+
+@Composable
 fun Configs(profiles: List<UiProfile>, ranked: List<Subs.Ranked>, status: String,
-            onSelect: (UiProfile) -> Unit, onAdd: (UiProfile) -> Unit, onScout: () -> Unit) {
+            selected: UiProfile?,
+            onSelect: (UiProfile) -> Unit, onAdd: (UiProfile) -> Unit,
+            onScout: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
+    var expandedSub by remember { mutableStateOf<String?>(null) }
+    var scoutingSub by remember { mutableStateOf<String?>(null) }
+    var subRanked by remember { mutableStateOf<Map<String, List<Subs.Ranked>>>(emptyMap()) }
+
+    fun scoutSub(b: Subs.Builtin, connectBest: Boolean) {
+        if (scoutingSub != null) return
+        expandedSub = b.name; scoutingSub = b.name
+        msg = "در حال تست ساب ${b.name} روی خط تو…"
+        scope.launch(Dispatchers.IO) {
+            val r = Subs.scoutOne(ctx, b)
+            withContext(Dispatchers.Main) {
+                subRanked = subRanked + (b.name to r)
+                scoutingSub = null
+                val best = r.firstOrNull { it.ms != null }
+                msg = if (best == null)
+                    "ساب ${b.name}: هیچ کانفیگی روی خط تو جواب نداد ❌"
+                else "ساب ${b.name}: ${r.count { it.ms != null }} کانفیگ زنده، بهترین ${best.ms}ms"
+                if (connectBest && best != null)
+                    onSelect(UiProfile(best.name, best.link, CoreType.SING_BOX))
+            }
+        }
+    }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("کانفیگ‌ها", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        item { Text("کانفیگ‌ها", fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+        item { Text(status, color = Muted, fontSize = 13.sp) }
         item {
             OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(),
                 label = { Text("کانفیگ یا لینک اشتراک (BPB و…)") }, minLines = 2)
@@ -371,42 +499,89 @@ fun Configs(profiles: List<UiProfile>, ranked: List<Subs.Ranked>, status: String
             }
         }
         if (msg.isNotEmpty()) item { Text(msg, color = Teal) }
-        item { Text("کانفیگ رایگان (ساب‌های داخلی، رفرش ساعتی)", fontWeight = FontWeight.Bold) }
-        items(Subs.builtins) { b ->
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
-                    Text(b.name, fontWeight = FontWeight.Bold)
-                    Text(b.note, color = Muted, fontSize = 13.sp)
-                }
-            }
+        item {
+            Text("کانفیگ رایگان (ساب‌های داخلی، رفرش ساعتی)", fontWeight = FontWeight.Bold)
+            Text("روی هر ساب بزن تا فقط همان تست شود؛ روی هر کانفیگ بزن تا انتخاب و وصل شود.",
+                color = Muted, fontSize = 12.sp)
         }
-        if (ranked.isNotEmpty()) {
-            item { Text("نتیجه تست روی خط تو", fontWeight = FontWeight.Bold) }
-            items(ranked.take(30)) { r ->
-                Card(colors = CardDefaults.cardColors(containerColor = CardBg),
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        onSelect(UiProfile(r.name, r.link, CoreType.SING_BOX))
-                    }) {
-                    Row(Modifier.padding(14.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text("${flagOf(r.name)} ${r.name}")
-                            Text("${r.sub}${if (Pattng.needsXray(r.link)) " • PattNG/Xray" else ""}",
-                                color = Muted, fontSize = 12.sp)
+        items(Subs.builtins) { b ->
+            val isScouting = scoutingSub == b.name
+            val isExpanded = expandedSub == b.name
+            val rows = subRanked[b.name].orEmpty()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Card(shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardBg),
+                    modifier = Modifier.fillMaxWidth()
+                        .then(if (isExpanded)
+                            Modifier.border(2.dp, Blue, RoundedCornerShape(20.dp))
+                            else Modifier)
+                        .clickable { scoutSub(b, connectBest = false) }) {
+                    Row(Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                            .background(Green), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.CardGiftcard, null, tint = Color.White)
                         }
-                        Text(if (r.ms != null) "${r.ms}ms" else "نرسید",
-                            color = if (r.ms != null) Teal else Pink, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(b.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(if (isScouting) "در حال تست…" else b.note,
+                                color = if (isScouting) Teal else Muted, fontSize = 13.sp)
+                        }
+                        if (isScouting) CircularProgressIndicator(
+                            Modifier.size(26.dp), color = Teal, strokeWidth = 3.dp)
+                        else Icon(if (isExpanded) Icons.Filled.ExpandLess
+                                  else Icons.Filled.ChevronLeft, null, tint = Muted)
+                    }
+                }
+                Button(onClick = { scoutSub(b, connectBest = true) },
+                    enabled = !isScouting,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                    Text(if (isScouting) "در حال تست ${b.name}…"
+                         else "⚡ اتصال به بهترین این ساب (${b.name})")
+                }
+                if (isExpanded && !isScouting) {
+                    if (rows.isEmpty())
+                        Text("هنوز نتیجه‌ای نیست؛ دوباره روی ساب بزن.",
+                            color = Muted, fontSize = 13.sp)
+                    rows.take(20).forEach { r ->
+                        RankedRow(r,
+                            isSelected = selected?.raw == r.link,
+                            isBest = r == rows.firstOrNull { it.ms != null },
+                            onSelect = onSelect)
                     }
                 }
             }
         }
-        item { Text("کانفیگ‌های من", fontWeight = FontWeight.Bold) }
+        if (ranked.isNotEmpty()) {
+            item { Text("نتیجه تست همه ساب‌ها روی خط تو", fontWeight = FontWeight.Bold) }
+            items(ranked.take(30)) { r ->
+                RankedRow(r, isSelected = selected?.raw == r.link,
+                    isBest = r == ranked.firstOrNull { it.ms != null },
+                    onSelect = onSelect)
+            }
+        }
+        item { Text("کانفیگ‌های من — بزن تا انتخاب و وصل شود", fontWeight = FontWeight.Bold) }
         items(profiles) { p ->
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg),
-                modifier = Modifier.fillMaxWidth().clickable { onSelect(p) }) {
-                Row(Modifier.padding(14.dp)) {
-                    Text("${flagOf(p.name)} ", fontSize = 20.sp)
-                    Column { Text(p.name, fontWeight = FontWeight.Bold)
-                        Text(p.core.fa, color = Muted, fontSize = 12.sp) }
+            val isSelected = selected?.raw == p.raw && selected?.name == p.name
+            Card(shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardBg),
+                modifier = Modifier.fillMaxWidth()
+                    .then(if (isSelected)
+                        Modifier.border(2.dp, Teal, RoundedCornerShape(18.dp))
+                        else Modifier)
+                    .clickable { onSelect(p) }) {
+                Row(Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("${flagOf(p.name)} ", fontSize = 22.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, fontWeight = FontWeight.Bold)
+                        Text(p.core.fa + if (isSelected) " • انتخاب شد ✅" else "",
+                            color = if (isSelected) Teal else Muted, fontSize = 12.sp)
+                    }
+                    if (isSelected) Icon(Icons.Filled.CheckCircle, null, tint = Teal)
+                    Icon(Icons.Filled.ChevronLeft, null, tint = Muted)
                 }
             }
         }
@@ -420,15 +595,27 @@ fun Engines() {
     var refresh by remember { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("موتورها", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("موتورها", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("موتور را انتخاب کن، دانلود کن، وصل شو", color = Muted, fontSize = 13.sp)
+            }
+        }
         item { Text("همه موتورها اینجان؛ سنگین‌ها ماژول قابل دانلودن تا APK پایه سبک بمونه. مجموع همه ماژول‌ها می‌تونه از ۱۵۰ مگ بگذره، خودت انتخاب می‌کنی کدوم رو بگیری.",
             color = Muted, fontSize = 13.sp) }
         if (msg.isNotEmpty()) item { Text(msg, color = Teal) }
         item { Text("ماژول‌های قابل دانلود", fontWeight = FontWeight.Bold) }
         items(Modules.catalog) { m ->
             val installed = remember(refresh) { Modules.installed(ctx, m) }
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (installed) Green else Blue),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Extension, null, tint = Color.White)
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(m.fa, fontWeight = FontWeight.Bold)
                         Text("~${m.sizeMb} مگ${if (m.note.isNotEmpty()) " • ${m.note}" else ""}",
@@ -461,7 +648,8 @@ fun Engines() {
         }
         item { Text("کاتالوگ کامل", fontWeight = FontWeight.Bold) }
         items(EngineCatalog.engines) { e ->
-            Card(colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.fillMaxWidth()) {
+            Card(shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     Row { Text(e.name, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text(e.status.fa, fontSize = 12.sp, color = Teal) }
@@ -571,7 +759,7 @@ fun ProfileTab(ctx: Context, count: Int) {
             Text("ذخیره ایمیل") } }
         item { Text("هسته فایرفاکس مرحله ۴ می‌آید؛ رمزت را اینجا نزن، ورود داخل خود هسته انجام می‌شود.",
             color = Muted, fontSize = 13.sp) }
-        item { Text("جوجه VPN نسخه ۱.۴.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
+        item { Text("جوجه VPN نسخه ۱.۵.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
     }
 }
 

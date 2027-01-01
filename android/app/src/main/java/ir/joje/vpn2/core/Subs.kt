@@ -36,18 +36,22 @@ object Subs {
 
     data class Ranked(val link: String, val name: String, val ms: Long?, val sub: String)
 
-    /** Blocking; ping all links (TCP) ranked fastest first. */
-    fun scoutAll(ctx: Context, force: Boolean = false, limitPerSub: Int = 60): List<Ranked> {
+    /** Blocking; fetch + ping ONE builtin sub, ranked fastest first. */
+    fun scoutOne(ctx: Context, b: Builtin, force: Boolean = false,
+                 limit: Int = 60): List<Ranked> {
         val out = mutableListOf<Ranked>()
-        for (b in builtins) {
-            for (link in fetch(ctx, b, force).take(limitPerSub)) {
-                val hp = Scout.hostPortOf(link) ?: continue
-                val r = Scout.test(ConfigParser.nameOf(link), hp.first, hp.second, 3000)
-                out += Ranked(link, r.label, r.ms, b.name)
-            }
+        for (link in fetch(ctx, b, force).take(limit)) {
+            val hp = Scout.hostPortOf(link) ?: continue
+            val r = Scout.test(ConfigParser.nameOf(link), hp.first, hp.second, 3000)
+            out += Ranked(link, r.label, r.ms, b.name)
         }
         return out.sortedWith(compareBy { it.ms ?: Long.MAX_VALUE })
     }
+
+    /** Blocking; ping all links (TCP) ranked fastest first. */
+    fun scoutAll(ctx: Context, force: Boolean = false, limitPerSub: Int = 60): List<Ranked> =
+        builtins.flatMap { scoutOne(ctx, it, force, limitPerSub) }
+            .sortedWith(compareBy { it.ms ?: Long.MAX_VALUE })
 }
 
 /** PattNG anti-DPI params (fm/cs/fp=unsafe/dialMode) only Xray understands;

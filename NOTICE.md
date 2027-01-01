@@ -12,3 +12,4 @@
 - AmneziaWG module (downloadable, modules/amneziawg): amneziawg-go — amnezia-vpn, MIT. Pinned tag in modules/amneziawg/go.mod
 - Tor module (downloadable, modules/tor): Tor / tor-android (info.guardianproject:tor-android) — BSD-3-Clause; IPtProxy (com.netzarchitekten:IPtProxy, lyrebird + snowflake) — MIT / BSD-3-Clause. Pinned versions + SHA-256 in .github/workflows/module-tor.yml
 - NaiveProxy — bundled in sing-box libbox (with_naive_outbound, SagerNet cronet-go); NaiveProxy/Chromium cronet BSD-3-Clause
+- UI layout inspired by MLM VPN (mlmvpn/mlmvpn_android, GPLv3) — original implementation, no assets/icons/code copied
