@@ -100,7 +100,8 @@ fun App() {
                 CoreType.FIREFOX -> FirefoxCore()
                 else -> SingBoxCore()
             }
-            val msg = core.start(ctx, Profile(p.name, p.core, p.raw))
+            val msg = if (Pattng.needsXray(p.raw)) ModuleCore.start(ctx, "xray", p.raw)
+                else core.start(ctx, Profile(p.name, p.core, p.raw))
             status = msg
             connected = msg.contains("✅") || core.state == CoreState.RUNNING
             connecting = false
@@ -110,7 +111,7 @@ fun App() {
     }
     fun disconnect() {
         scope.launch {
-            SingBoxCore().stop(ctx); WireGuardCore().stop(ctx)
+            SingBoxCore().stop(ctx); WireGuardCore().stop(ctx); ModuleCore.stop(ctx)
             connected = false; status = "قطع شد"
         }
     }
@@ -420,7 +421,14 @@ fun Engines() {
                         Text("~${m.sizeMb} مگ${if (m.note.isNotEmpty()) " • ${m.note}" else ""}",
                             color = Muted, fontSize = 12.sp)
                     }
-                    if (installed) Text("نصب شده ✅", color = Teal)
+                    if (installed && m.id == "warp") Button(onClick = {
+                        msg = "در حال اتصال WARP… (ثبت رایگان، شرایط Cloudflare)"
+                        scope.launch(Dispatchers.IO) {
+                            val r = ModuleCore.start(ctx, "warp")
+                            withContext(Dispatchers.Main) { msg = r }
+                        }
+                    }) { Text("اتصال WARP") }
+                    else if (installed) Text("نصب شده ✅", color = Teal)
                     else Button(onClick = {
                         msg = "در حال دانلود ${m.fa}…"
                         scope.launch(Dispatchers.IO) {

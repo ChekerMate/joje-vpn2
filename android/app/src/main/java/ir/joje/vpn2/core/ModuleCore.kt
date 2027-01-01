@@ -1,0 +1,65 @@
+package ir.joje.vpn2.core
+
+import android.content.Context
+import android.content.Intent
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * Downloaded-module engine (Xray / WARP): module runs in :engine process
+ * exposing local SOCKS5; sing-box owns TUN and outbounds to that SOCKS5.
+ * Xray arg = Xray JSON (PattNG fm/cs/fp passed through); WARP arg = config dir.
+ */
+object ModuleCore {
+    suspend fun start(context: Context, moduleId: String, link: String? = null): String =
+        withContext(Dispatchers.IO) {
+            val m = Modules.catalog.first { it.id == moduleId }
+            if (!Modules.installed(context, m))
+                return@withContext "ماژول ${m.fa} نصب نیست؛ از تب موتورها دانلودش کن (${m.sizeMb} مگ)"
+            val arg = when (moduleId) {
+                "xray" -> try { XrayConfig.build(link ?: return@withContext "کانفیگ Xray انتخاب نشده") }
+                    catch (e: Exception) { return@withContext "کانفیگ Xray خراب است: ${e.message}" }
+                "warp" -> File(context.filesDir, "warp").apply { mkdirs() }.absolutePath
+                else -> return@withContext "ماژول ناشناخته"
+            }
+            val statusFile = File(context.filesDir, "engine-$moduleId.status")
+            statusFile.delete()
+            context.startService(Intent(context, EngineService::class.java).apply {
+                action = EngineService.ACTION_START
+                putExtra(EngineService.EXTRA_MODULE, moduleId)
+                putExtra(EngineService.EXTRA_ARG, arg)
+            })
+            var port = -1
+            repeat(150) {
+                if (statusFile.exists()) {
+                    val s = statusFile.readText().trim()
+                    if (s.startsWith("OK:")) { port = s.removePrefix("OK:").toIntOrNull() ?: -1; return@repeat }
+                    if (s.startsWith("ERR:")) return@withContext "موتور ${m.fa} خطا داد: ${s.removePrefix("ERR:")}"
+                }
+                delay(200)
+            }
+            if (port <= 0) return@withContext "موتور ${m.fa} در ۳۰ ثانیه بالا نیامد؛ لاگ را ببین"
+            // TUN via sing-box -> engine SOCKS5
+            JojeVpnService.lastStatus = ""
+            context.startService(Intent(context, JojeVpnService::class.java).apply {
+                action = JojeVpnService.ACTION_START_SINGBOX
+                putExtra(JojeVpnService.EXTRA_CONFIG, XrayConfig.singBoxSocksConfig(port))
+            })
+            repeat(50) {
+                if (JojeVpnService.lastStatus.isNotEmpty()) {
+                    val s = JojeVpnService.lastStatus
+                    return@withContext if (s.contains("✅")) "${m.fa} وصل شد ✅" else s
+                }
+                delay(200)
+            }
+            "${m.fa} در حال اتصال است…"
+        }
+
+    fun stop(context: Context) {
+        context.startService(Intent(context, EngineService::class.java).apply {
+            action = EngineService.ACTION_STOP
+        })
+    }
+}
