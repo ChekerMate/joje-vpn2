@@ -27,7 +27,7 @@ jobs:
       - name: Install Android build-tools (d8)
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
       - name: Download pinned libXray AAR and verify SHA-256
         run: |
           set -euo pipefail
@@ -60,6 +60,7 @@ jobs:
           set -euo pipefail
           mkdir -p work/dex
           "$ANDROID_HOME/build-tools/34.0.0/d8" --release --min-api 26 \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
             --output work/dex \
             work/aar/classes.jar $(find work/classes -name '*.class')
           test -s work/dex/classes.dex
