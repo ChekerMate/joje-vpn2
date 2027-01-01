@@ -2,3 +2,6 @@
 -keep class com.wireguard.** { *; }
 -keep class ir.joje.vpn2.core.** { *; }
 -dontwarn io.nekohasekai.libbox.**
+-dontwarn **
+-keep class androidx.compose.** { *; }
+-keep class kotlinx.coroutines.** { *; }
