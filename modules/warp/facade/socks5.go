@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"strconv"
 	"sync"
 	"time"
@@ -220,39 +221,17 @@ func handleUDPAssociate(client net.Conn, tunNet *netstack.Net) {
 	}
 	defer func() { _ = udpListener.Close() }()
 
-	upstream, err := tunNet.ListenPacket("udp", ":0")
-	if err != nil {
-		writeReply(client, repGeneral, nil)
-		return
-	}
-	defer func() { _ = upstream.Close() }()
-
-	writeReply(client, repSuccess, udpListener.LocalAddr().(*net.UDPAddr))
-
-	done := make(chan struct{})
-	var once sync.Once
-	closeAll := func() {
-		once.Do(func() {
-			close(done)
-			_ = udpListener.Close()
-			_ = upstream.Close()
-		})
-	}
-	// Association lives as long as the TCP control connection.
-	go func() {
-		buf := make([]byte, 1)
-		_, _ = client.Read(buf)
-		closeAll()
-	}()
-
+	// One upstream packet socket per address family inside the tunnel,
+	// created lazily (netstack has no ListenPacket; ListenUDPAddrPort is
+	// the packet-socket entry point).
 	var clientAddrMu sync.Mutex
 	var clientAddr *net.UDPAddr
 
 	// Upstream -> client, wrapping in a SOCKS5 UDP header.
-	go func() {
+	readUpstream := func(pc net.PacketConn) {
 		buf := make([]byte, 65535)
 		for {
-			n, addr, err := upstream.ReadFrom(buf)
+			n, addr, err := pc.ReadFrom(buf)
 			if err != nil {
 				return
 			}
@@ -281,6 +260,56 @@ func handleUDPAssociate(client net.Conn, tunNet *netstack.Net) {
 			packet = append(packet, buf[:n]...)
 			_, _ = udpListener.WriteToUDP(packet, dst)
 		}
+	}
+
+	var upMu sync.Mutex
+	upstreams := map[bool]net.PacketConn{}
+	getUpstream := func(v6 bool) (net.PacketConn, error) {
+		upMu.Lock()
+		defer upMu.Unlock()
+		if pc, ok := upstreams[v6]; ok {
+			return pc, nil
+		}
+		unspec := netip.IPv4Unspecified()
+		if v6 {
+			unspec = netip.IPv6Unspecified()
+		}
+		pc, err := tunNet.ListenUDPAddrPort(netip.AddrPortFrom(unspec, 0))
+		if err != nil {
+			return nil, err
+		}
+		upstreams[v6] = pc
+		go readUpstream(pc)
+		return pc, nil
+	}
+	defer func() {
+		upMu.Lock()
+		defer upMu.Unlock()
+		for _, pc := range upstreams {
+			_ = pc.Close()
+		}
+	}()
+
+	writeReply(client, repSuccess, udpListener.LocalAddr().(*net.UDPAddr))
+
+	done := make(chan struct{})
+	var once sync.Once
+	closeAll := func() {
+		once.Do(func() {
+			close(done)
+			_ = udpListener.Close()
+			upMu.Lock()
+			for _, pc := range upstreams {
+				_ = pc.Close()
+			}
+			upMu.Unlock()
+		})
+	}
+	// Association lives as long as the TCP control connection.
+	go func() {
+		buf := make([]byte, 1)
+		_, _ = client.Read(buf)
+		closeAll()
 	}()
 
 	// Client -> upstream.
@@ -313,7 +342,9 @@ func handleUDPAssociate(client net.Conn, tunNet *netstack.Net) {
 			continue
 		}
 		dst := &net.UDPAddr{IP: ips[0], Port: port}
-		_, _ = upstream.WriteTo(buf[headerLen:n], dst)
+		if pc, err := getUpstream(ips[0].To4() == nil); err == nil {
+			_, _ = pc.WriteTo(buf[headerLen:n], dst)
+		}
 		select {
 		case <-done:
 			return
