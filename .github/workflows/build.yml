@@ -81,9 +81,28 @@ jobs:
           # picoquic-minimal-build: core lib only, no demo/http/logreader.
           # build_picoquic.sh adds the NDK CMake toolchain file +
           # ANDROID_ABI/ANDROID_PLATFORM and disables picotls fusion.
+          # Vendored OpenSSL root is outside the NDK sysroot and picoquic's
+          # CMake FindOpenSSL misses OPENSSL_CRYPTO_LIBRARY there (CI
+          # 53162096409). Pre-build static OpenSSL for android-arm64 and
+          # pass explicit paths; build.rs/build_picoquic.sh honor them.
+          git clone --depth 1 --branch openssl-3.6.2 https://github.com/openssl/openssl /tmp/openssl-src
+          cd /tmp/openssl-src
+          export PATH="$NDK_BIN:$PATH"
+          ./Configure android-arm64 -D__ANDROID_API__=26 no-shared no-tests \
+            --prefix=/tmp/openssl-android --openssldir=/tmp/openssl-android/ssl
+          make -j"$(nproc)" build_sw
+          make install_sw
+          test -s /tmp/openssl-android/lib/libssl.a
+          test -s /tmp/openssl-android/lib/libcrypto.a
+          cd /tmp/slipstream-rust
+          export OPENSSL_ROOT_DIR=/tmp/openssl-android
+          export OPENSSL_INCLUDE_DIR=/tmp/openssl-android/include
+          export OPENSSL_SSL_LIBRARY=/tmp/openssl-android/lib/libssl.a
+          export OPENSSL_CRYPTO_LIBRARY=/tmp/openssl-android/lib/libcrypto.a
+          export OPENSSL_STATIC=1 OPENSSL_USE_STATIC_LIBS=TRUE
           cargo ndk -t arm64-v8a --platform 26 build --release --locked \
             -p slipstream-client \
-            --features openssl-vendored,picoquic-minimal-build
+            --features openssl-static,picoquic-minimal-build
           SRC="target/aarch64-linux-android/release/slipstream-client"
           test -s "$SRC"
           DEST_DIR="$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
