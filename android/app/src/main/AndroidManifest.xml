@@ -11,6 +11,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".FeedActivity" android:exported="false" />
         <service android:name=".core.JojeVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false">
             <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
         </service>
@@ -23,5 +24,7 @@
         <service android:name=".core.EngineServiceAmneziaWg" android:exported="false" android:process=":engine_amneziawg" />
         <service android:name=".core.EngineServiceTor" android:exported="false" android:process=":engine_tor" />
         <service android:name=".core.EngineServiceDns" android:exported="false" android:process=":engine_dns" />
+        <service android:name=".core.EngineServiceFirefox" android:exported="false" android:process=":engine_firefox" />
+        <service android:name=".core.EngineServiceThefeed" android:exported="false" android:process=":engine_thefeed" />
     </application>
 </manifest>

@@ -635,6 +635,32 @@ fun Engines() {
                             withContext(Dispatchers.Main) { msg = r }
                         }
                     }) { Text("اتصال Tor") }
+                    else if (installed && m.id == "firefox") Button(onClick = {
+                        msg = "در حال اتصال فایرفاکس… اگر وارد نشده باشی، آدرس داشبورد ورود را می‌دهم"
+                        scope.launch(Dispatchers.IO) {
+                            val r = ModuleCore.start(ctx, "firefox")
+                            withContext(Dispatchers.Main) {
+                                if (r.startsWith("SIGNIN:")) {
+                                    msg = "اول با اکانت فایرفاکس خودت وارد شو، بعد دوباره «اتصال فایرفاکس» را بزن"
+                                    ctx.startActivity(Intent(Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(r.removePrefix("SIGNIN:"))))
+                                } else msg = r
+                            }
+                        }
+                    }) { Text("اتصال فایرفاکس") }
+                    else if (installed && m.id == "thefeed") Button(onClick = {
+                        msg = "در حال روشن کردن thefeed…"
+                        scope.launch(Dispatchers.IO) {
+                            val r = ModuleCore.startFeed(ctx)
+                            withContext(Dispatchers.Main) {
+                                if (r.startsWith("FEED:")) {
+                                    msg = "thefeed روشن شد ✅ کانفیگ عمومی را در صفحه‌اش انتخاب کن"
+                                    ctx.startActivity(Intent(ctx, FeedActivity::class.java)
+                                        .putExtra("port", r.removePrefix("FEED:").toIntOrNull() ?: 18080))
+                                } else msg = r
+                            }
+                        }
+                    }) { Text("باز کردن thefeed") }
                     else if (installed) Text("نصب شده ✅", color = Teal)
                     else Button(onClick = {
                         msg = "در حال دانلود ${m.fa}…"
@@ -835,9 +861,9 @@ fun ProfileTab(ctx: Context, count: Int) {
             label = { Text("ایمیل حساب فایرفاکس") }) }
         item { Button(onClick = { prefs.edit().putString("ff_email", email).apply() }) {
             Text("ذخیره ایمیل") } }
-        item { Text("هسته فایرفاکس مرحله ۴ می‌آید؛ رمزت را اینجا نزن، ورود داخل خود هسته انجام می‌شود.",
+        item { Text("ماژول فایرفاکس در تب موتورهاست؛ رمزت را اینجا نزن، ورود با اکانت خودت داخل داشبورد هسته انجام می‌شود.",
             color = Muted, fontSize = 13.sp) }
-        item { Text("جوجه VPN نسخه ۱.۶.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
+        item { Text("جوجه VPN نسخه ۱.۷.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
     }
 }
 

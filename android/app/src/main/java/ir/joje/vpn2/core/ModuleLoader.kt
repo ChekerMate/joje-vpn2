@@ -23,6 +23,8 @@ object ModuleLoader {
         "amneziawg" -> "ir.joje.module.amneziawg.AmneziaWgModule"
         "tor" -> "ir.joje.module.tor.TorModule"
         "dns" -> "ir.joje.module.dns.DnsModule"
+        "firefox" -> "ir.joje.module.firefox.FirefoxModule"
+        "thefeed" -> "ir.joje.module.thefeed.ThefeedModule"
         else -> null
     }
 
@@ -57,6 +59,10 @@ object ModuleLoader {
         val inst = load(ctx, m)
         return inst.javaClass.getMethod("start", String::class.java).invoke(inst, arg) as Int
     }
+
+    /** Reflective no-arg call on loaded module (e.g. firefox proxyAddress). */
+    fun call(method: String): Any? =
+        instance?.javaClass?.getMethod(method)?.invoke(instance)
 
     fun stop() {
         try { instance?.javaClass?.getMethod("stop")?.invoke(instance) } catch (e: Exception) { }

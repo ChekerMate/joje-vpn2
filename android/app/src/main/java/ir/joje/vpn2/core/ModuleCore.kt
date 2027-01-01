@@ -32,6 +32,11 @@ object ModuleCore {
                 // (engine/domain/key-or-pubkey/resolvers, own server).
                 "dns" -> link?.takeIf { it.contains("\"engine\"") }
                     ?: return@withContext "اول در تب موتورها سرور DNS خودت را تنظیم کن"
+                // Firefox/Arman arg = data dir (account/session stay there,
+                // app-private). Sign-in happens in the core's loopback
+                // dashboard; if not signed in the module errors with the
+                // dashboard URL and stays running for sign-in.
+                "firefox" -> File(context.filesDir, "firefox").apply { mkdirs() }.absolutePath
                 else -> return@withContext "ماژول ناشناخته"
             }
             val statusFile = File(context.filesDir, "engine-$moduleId.status")
@@ -44,10 +49,11 @@ object ModuleCore {
             var port = -1
             // Tor bootstrap over Snowflake can take ~2 minutes on a
             // filtered line; other modules come up in seconds.
-            repeat(if (moduleId == "tor" || moduleId == "dns") 700 else 150) {
+            repeat(if (moduleId == "tor" || moduleId == "dns" || moduleId == "firefox") 700 else 150) {
                 if (statusFile.exists()) {
                     val s = statusFile.readText().trim()
                     if (s.startsWith("OK:")) { port = s.removePrefix("OK:").toIntOrNull() ?: -1; return@repeat }
+                    if (s.startsWith("SIGNIN:")) return@withContext s
                     if (s.startsWith("ERR:")) return@withContext "موتور ${m.fa} خطا داد: ${s.removePrefix("ERR:")}"
                 }
                 delay(200)
@@ -69,6 +75,38 @@ object ModuleCore {
             "${m.fa} در حال اتصال است…"
         }
 
+    /**
+     * thefeed is NOT a VPN: it starts the DNS feed client in its own
+     * process and returns its local web UI URL (public configs built in,
+     * own config importable in the UI). No TUN is started.
+     */
+    suspend fun startFeed(context: Context): String = withContext(Dispatchers.IO) {
+        val m = Modules.catalog.first { it.id == "thefeed" }
+        if (!Modules.installed(context, m))
+            return@withContext "ماژول thefeed نصب نیست؛ از تب موتورها دانلودش کن (${m.sizeMb} مگ)"
+        val arg = File(context.filesDir, "thefeed").apply { mkdirs() }.absolutePath
+        val statusFile = File(context.filesDir, "engine-thefeed.status")
+        statusFile.delete()
+        context.startService(Intent(context, EngineServiceThefeed::class.java).apply {
+            action = EngineService.ACTION_START
+            putExtra(EngineService.EXTRA_MODULE, "thefeed")
+            putExtra(EngineService.EXTRA_ARG, arg)
+        })
+        repeat(150) {
+            if (statusFile.exists()) {
+                val s = statusFile.readText().trim()
+                if (s.startsWith("OK:")) {
+                    val port = s.removePrefix("OK:").toIntOrNull() ?: -1
+                    if (port > 0) return@withContext "FEED:$port"
+                }
+                if (s.startsWith("ERR:"))
+                    return@withContext "thefeed خطا داد: ${s.removePrefix("ERR:")}"
+            }
+            delay(200)
+        }
+        "thefeed بالا نیامد؛ لاگ را ببین"
+    }
+
     /** Each module runs in its own process (own Go runtime). */
     fun serviceClass(moduleId: String): Class<*> = when (moduleId) {
         "xray" -> EngineServiceXray::class.java
@@ -76,11 +114,13 @@ object ModuleCore {
         "amneziawg" -> EngineServiceAmneziaWg::class.java
         "tor" -> EngineServiceTor::class.java
         "dns" -> EngineServiceDns::class.java
+        "firefox" -> EngineServiceFirefox::class.java
+        "thefeed" -> EngineServiceThefeed::class.java
         else -> EngineService::class.java
     }
 
     fun stop(context: Context) {
-        for (id in listOf("xray", "warp", "amneziawg", "tor", "dns")) {
+        for (id in listOf("xray", "warp", "amneziawg", "tor", "dns", "firefox", "thefeed")) {
             context.startService(Intent(context, serviceClass(id)).apply {
                 action = EngineService.ACTION_STOP
             })

@@ -31,7 +31,36 @@ open class EngineService : Service() {
                     val status = try {
                         val m = Modules.catalog.first { it.id == id }
                         val port = ModuleLoader.start(this, m, arg)
-                        "OK:$port"
+                        if (id == "firefox") {
+                            // No Mozilla account => core runs dashboard but
+                            // no SOCKS listener. Wait for proxy, else hand
+                            // host a one-time dashboard sign-in URL.
+                            var ready = false
+                            repeat(150) {
+                                val pa = ModuleLoader.call("proxyAddress") as? String
+                                if (!pa.isNullOrEmpty()) { ready = true; return@repeat }
+                                Thread.sleep(200)
+                            }
+                            if (!ready) {
+                                val url = ModuleLoader.call("dashboardUrl") as? String
+                                if (!url.isNullOrEmpty()) "SIGNIN:$url"
+                                else "ERR:داشبورد فایرفاکس بالا نیامد"
+                            } else {
+                            if (id == "thefeed") {
+                                val pw = ModuleLoader.call("password") as? String
+                                getSharedPreferences("thefeed", MODE_PRIVATE).edit()
+                                    .putString("password", pw ?: "").apply()
+                            }
+                            "OK:$port"
+                        }
+                        } else {
+                            if (id == "thefeed") {
+                                val pw = ModuleLoader.call("password") as? String
+                                getSharedPreferences("thefeed", MODE_PRIVATE).edit()
+                                    .putString("password", pw ?: "").apply()
+                            }
+                            "OK:$port"
+                        }
                     } catch (e: Exception) {
                         "ERR:${e.cause?.message ?: e.message}"
                     }
@@ -66,3 +95,5 @@ class EngineServiceWarp : EngineService()
 class EngineServiceAmneziaWg : EngineService()
 class EngineServiceTor : EngineService()
 class EngineServiceDns : EngineService()
+class EngineServiceFirefox : EngineService()
+class EngineServiceThefeed : EngineService()

@@ -3,9 +3,9 @@
 - WireGuard Android tunnel library — Apache-2.0/MIT
 - MLM VPN (mlmvpn) — multi-engine idea, GPLv3; no code copied
 - Aimobix — architecture reference, Apache-2.0; no code copied
-- arman-vpn-client — Firefox VPN client, GPL-3.0 (stage 4)
+- Firefox module (downloadable, modules/firefox): arman-vpn-client — armanlife, GPL-3.0, pinned commit in .github/workflows/module-firefox.yml (facade injected into pinned clone in CI; no upstream code in this repo). Unofficial Mozilla IP Protection client, not affiliated with Mozilla
 - PattNG (patterniha) — anti-DPI params fm/cs/fp, GPL-3.0
-- thefeed (sartoopjj) — DNS feed backup concept
+- thefeed module (downloadable, modules/thefeed): sartoopjj/thefeed — MIT, pinned commit in .github/workflows/module-thefeed.yml (facade injected into pinned clone in CI; no upstream code in this repo)
 - hev-socks5-tunnel — MIT
 - Xray module (downloadable, modules/xray): libXray — XTLS, MIT; Xray-core — XTLS, MPL-2.0. Official release AAR, pinned tag + SHA-256 in .github/workflows/module-xray.yml
 - JSch (mwiede fork, com.github.mwiede:jsch) — SSH engine, Revised BSD (plus JZlib Revised BSD, jBCrypt ISC)
