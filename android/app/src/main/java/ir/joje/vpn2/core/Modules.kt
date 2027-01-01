@@ -17,7 +17,9 @@ object Modules {
                       val sizeMb: Int, val sha256: String = "", val note: String = "")
     const val BASE = "https://github.com/ChekerMate/joje-vpn2/releases/download/modules-v1/"
     val catalog = listOf(
-        Module("xray", "Xray (PattNG)", "xray-arm64.zip", 24, note = "fm/cs/fp ضد DPI"),
+        Module("xray", "Xray (PattNG)", "xray-arm64.zip", 12,
+            sha256 = "aa27aff661122d121dafb19e4a7313f0f50ac644052ddd404e28c31b225f89ca",
+            note = "fm/cs/fp ضد DPI"),
         Module("mihomo", "mihomo / Clash.Meta", "mihomo-arm64.zip", 40),
         Module("warp", "WARP / MASQUE", "warp-arm64.zip", 12),
         Module("amneziawg", "AmneziaWG", "amneziawg-arm64.zip", 3),
