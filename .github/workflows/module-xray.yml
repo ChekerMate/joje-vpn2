@@ -27,7 +27,7 @@ jobs:
       - name: Install Android build-tools (d8)
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;35.0.0"
       - name: Download pinned libXray AAR and verify SHA-256
         run: |
           set -euo pipefail
@@ -64,13 +64,13 @@ jobs:
           cp -r work/classes/* work/all/
           (cd work/all && jar cf ../merged.jar .)
           unzip -l work/merged.jar | head -50
-          "$ANDROID_HOME/build-tools/34.0.0/d8" --release --min-api 26 \
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --release --min-api 26 \
             --no-desugaring \
             --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
             --output work/dex \
             work/merged.jar
           test -s work/dex/classes.dex
-          "$ANDROID_HOME/build-tools/34.0.0/dexdump" work/dex/classes.dex > work/dexdump.txt
+          "$ANDROID_HOME/build-tools/35.0.0/dexdump" work/dex/classes.dex > work/dexdump.txt
           grep -m1 'Lir/joje/module/xray/XrayModule;' work/dexdump.txt
           grep -m1 'LlibXray/LibXray;' work/dexdump.txt
           ls -la work/dex/
