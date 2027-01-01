@@ -41,7 +41,7 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;$NDK_VERSION"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq autoconf automake libtool pkg-config patchelf file zip
+          sudo apt-get install -y -qq autoconf automake libtool pkg-config patchelf gettext file zip
       - name: Download pinned OpenConnect tarball + CA bundle, verify SHA-256
         run: |
           set -euo pipefail
