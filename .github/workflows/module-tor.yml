@@ -24,10 +24,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
+      # build-tools 37: d8 from 34.0.0 NPEs on IPtProxy's gomobile
+      # classes (go/Seq$GoRefQueue$1); newer d8 dexes them fine.
       - name: Install SDK + NDK 28
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;$NDK_VERSION"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;37.0.0" "ndk;$NDK_VERSION"
       - name: Download pinned AARs from Maven Central + verify SHA-256
         run: |
           set -euo pipefail
@@ -75,13 +77,13 @@ jobs:
           javac -encoding UTF-8 -cp /tmp/iptaarr/classes.jar -d /tmp/wrapper-classes \
             modules/tor/wrapper/ir/joje/module/tor/TorModule.java \
             modules/tor/wrapper/ir/joje/module/tor/TorNative.java
-          "$ANDROID_HOME/build-tools/34.0.0/d8" --min-api 26 \
+          "$ANDROID_HOME/build-tools/37.0.0/d8" --min-api 26 \
             --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
             --output /tmp/pkg \
             $(find /tmp/classes /tmp/wrapper-classes -name '*.class')
           test -s /tmp/pkg/classes.dex
           # Dex must contain our entry class and the IPtProxy classes.
-          "$ANDROID_HOME/build-tools/34.0.0/dexdump" /tmp/pkg/classes.dex > /tmp/dexdump.txt
+          "$ANDROID_HOME/build-tools/37.0.0/dexdump" /tmp/pkg/classes.dex > /tmp/dexdump.txt
           grep -q "Lir/joje/module/tor/TorModule;" /tmp/dexdump.txt
           grep -q "LIPtProxy/Controller;" /tmp/dexdump.txt
           cat > /tmp/pkg/module.json <<EOF
