@@ -63,6 +63,18 @@ jobs:
         run: |
           set -euo pipefail
           cd /tmp/oc-src/android
+          # Upstream's lz4 rule passes LIBDIR/INCLUDEDIR into the
+          # sysroot but not PREFIX, so lz4's install also creates
+          # $(PREFIX)/bin = /usr/local/bin and dies chmod'ing that
+          # root-owned dir as the non-root runner (run 53181739159:
+          # "install: /usr/local/bin/: chmod failed ... Operation
+          # not permitted", masked by parallel GMP configure output
+          # finishing last). Scope PREFIX to the lz4 sub-make only;
+          # the tarball is hash-pinned, and the grep fails loudly
+          # if the line ever stops matching.
+          grep -qF 'INCLUDEDIR=$(OC_SYSROOT)/include' Makefile
+          sed -i 's|INCLUDEDIR=$(OC_SYSROOT)/include \\|INCLUDEDIR=$(OC_SYSROOT)/include \\\n\t\tPREFIX=$(OC_SYSROOT) \\|' Makefile
+          grep -qF 'PREFIX=$(OC_SYSROOT)' Makefile
           make ARCH=arm64 API_LEVEL=26 \
             NDK="$ANDROID_HOME/ndk/$NDK_VERSION" \
             EXTRA_LDFLAGS="-Wl,-z,max-page-size=16384" \

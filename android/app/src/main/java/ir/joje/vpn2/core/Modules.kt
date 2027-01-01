@@ -20,12 +20,12 @@ object Modules {
         Module("xray", "Xray (PattNG)", "xray-arm64.zip", 12,
             sha256 = "aa27aff661122d121dafb19e4a7313f0f50ac644052ddd404e28c31b225f89ca",
             note = "fm/cs/fp ضد DPI"),
-        Module("mihomo", "mihomo / Clash.Meta", "mihomo-arm64.zip", 17, note = "کانفیگ Clash YAML خودت؛ SOCKS محلی، TUN با sing-box"),
+        Module("mihomo", "mihomo / Clash.Meta", "mihomo-arm64.zip", 17, sha256 = "4fb23fc4c1a3414fc55c9c42c1c685e1caead829e77ae15bc57608abc0b1c89b", = "کانفیگ Clash YAML خودت؛ SOCKS محلی، TUN با sing-box"),
         Module("warp", "WARP / MASQUE", "warp-arm64.zip", 5, sha256 = "3491da0161e1c25f405b4732c7185839687c5847ccdeed81d866d02ba3dcd218", note = "ثبت رایگان WARP، بدون انتخاب کشور"),
         Module("amneziawg", "AmneziaWG", "amneziawg-arm64.zip", 2,
             sha256 = "6586104d598fe4be41541e40fcac3f06d00e838d6dbd5c00ba56029604a74188",
             note = "کانفیگ .conf با Jc/S/H/I؛ handshake واقعی بررسی می‌شود"),
-        Module("psiphon", "Psiphon (نیازمند اسپانسر)", "psiphon-arm64.zip", 15, note = "فقط با کانفیگ صادرشده از تیم Psiphon؛ فعلاً اپ رسمی‌اش را نصب کن"),
+        Module("psiphon", "Psiphon (نیازمند اسپانسر)", "psiphon-arm64.zip", 15, sha256 = "721b375c832f2eadab4b37322d53ec2a08d2c90805eef2c52dab69698b23c2e2", = "فقط با کانفیگ صادرشده از تیم Psiphon؛ فعلاً اپ رسمی‌اش را نصب کن"),
         Module("tor", "Tor + Snowflake", "tor-arm64.zip", 12,
             sha256 = "0bd9900965733d9afe2ac1cb4d263fc3862359aa6d0a990ab30a106f83db56ce",
             note = "بریج Snowflake داخلی؛ کند، بوت‌استرپ تا ۲ دقیقه"),
@@ -38,9 +38,9 @@ object Modules {
         Module("thefeed", "thefeed (نت ملی)", "thefeed-arm64.zip", 8,
             sha256 = "166845023fa91992dd0dcd9992d92e85bd0ef74977e37d63e831f4a14b1994ef",
             note = "تلگرام و خبر فقط با DNS؛ کانفیگ عمومی داخلی، VPN نیست"),
-        Module("openvpn", "OpenVPN3", "openvpn-arm64.zip", 3, note = "فایل .ovpn خودت؛ مالک TUN است و sing-box را دور می‌زند"),
+        Module("openvpn", "OpenVPN3", "openvpn-arm64.zip", 3, sha256 = "26e2aa2622b61073dbed922af3d6cec8564b056d4afbd8968749d32086140a6f", = "فایل .ovpn خودت؛ مالک TUN است و sing-box را دور می‌زند"),
         Module("openconnect", "OpenConnect (AnyConnect/GP/Pulse)", "openconnect-arm64.zip", 4, note = "مالک TUN؛ سرور و اکانت خودت لازم دارد؛ SAML ندارد؛ روی سرور واقعی تست نشده"),
-        Module("strongswan", "IKEv2 strongSwan", "strongswan-arm64.zip", 12, note = "⚠️ هنوز وصل نمی‌شود؛ فقط کتابخانه بومی ساخته شده — برای IKEv2 از اپ رسمی strongSwan استفاده کن"),
+        Module("strongswan", "IKEv2 strongSwan", "strongswan-arm64.zip", 12, sha256 = "b2356af049f5dffb49cda445d34fa0c94a5673a6c020f7a5574d0337e9c95c34", = "⚠️ هنوز وصل نمی‌شود؛ فقط کتابخانه بومی ساخته شده — برای IKEv2 از اپ رسمی strongSwan استفاده کن"),
         // NaiveProxy is NOT a module: it is bundled in sing-box libbox
         // (with_naive_outbound, verified in CI) — naive:// links just work.
     )
