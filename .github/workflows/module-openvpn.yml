@@ -1,0 +1,164 @@
+name: Build OpenVPN3 module
+# Downloadable OpenVPN3 TUN-owner module from the community Maven AAR
+# io.github.tim06:openvpn (ics-openvpn fork carrying the OpenVPN3 SWIG
+# ClientAPI + libovpn3.so). Pinned versions + SHA-256; bump deliberately.
+# The POM claims Apache-2.0 but the OpenVPN3 core is AGPL-3.0-or-MPL-2.0:
+# we ship under AGPL-3.0 notices (module.json/README), never Apache-2.0.
+# Publishes openvpn-arm64.zip to the modules-v1 release. The module has
+# NO SOCKS port: the host runs it from a base-APK VpnService
+# (OpenVpnTunHost), bypassing sing-box. See modules/openvpn/README.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "modules/openvpn/**"
+      - ".github/workflows/module-openvpn.yml"
+permissions:
+  contents: write
+env:
+  OPENVPN_VERSION: "1.1.3"
+  OPENVPN_SHA256: a7c590f36cda78cd7ee0a2c44eeaa6b7b91e6290c9e416668b7e4c0c0c5a8322
+  BASE_VERSION: "1.1.0"
+  BASE_SHA256: 418acbf0b1a22d18294b382b7dd1841863536af6edd3e9a443881bd34c54b508
+  NOTIF_VERSION: "1.1.0"
+  NOTIF_SHA256: 72d5ac7652d079565b3b29302c4d56c95a71a17ddec3147b3e2edbdc237208d6
+  MODULE_FILE: openvpn-arm64.zip
+  RELEASE_TAG: modules-v1
+jobs:
+  module-openvpn:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Install Android build-tools (d8)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;35.0.0"
+      - name: Download pinned AARs from Maven Central + verify SHA-256
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          curl -fsSL --retry 3 -o work/openvpn.aar \
+            "https://repo1.maven.org/maven2/io/github/tim06/openvpn/${OPENVPN_VERSION}/openvpn-${OPENVPN_VERSION}.aar"
+          curl -fsSL --retry 3 -o work/base.aar \
+            "https://repo1.maven.org/maven2/io/github/tim06/basevpnprotocols/${BASE_VERSION}/basevpnprotocols-${BASE_VERSION}.aar"
+          curl -fsSL --retry 3 -o work/notif.aar \
+            "https://repo1.maven.org/maven2/io/github/tim06/vpnprotocolsnotification/${NOTIF_VERSION}/vpnprotocolsnotification-${NOTIF_VERSION}.aar"
+          echo "${OPENVPN_SHA256}  work/openvpn.aar" | sha256sum -c -
+          echo "${BASE_SHA256}  work/base.aar" | sha256sum -c -
+          echo "${NOTIF_SHA256}  work/notif.aar" | sha256sum -c -
+          for a in openvpn base notif; do
+            mkdir -p "work/$a"
+            unzip -o -q "work/$a.aar" -d "work/$a"
+            test -s "work/$a/classes.jar"
+          done
+          test -s work/openvpn/jni/arm64-v8a/libovpn3.so
+          unzip -l work/openvpn/classes.jar | grep -E 'com/tim/openvpn/OpenVPNThreadv3\.class|net/openvpn/ovpn3/ClientAPI_OpenVPNClient\.class'
+          # Page alignment: 1.1.3 libovpn3.so is 4KB-aligned (0x1000);
+          # report it, do not silently claim 16KB-page support.
+          python3 - <<'PY'
+          import struct
+          data = open('work/openvpn/jni/arm64-v8a/libovpn3.so','rb').read()
+          phoff = struct.unpack('<Q', data[32:40])[0]
+          entsize, num = struct.unpack('<HH', data[54:58])
+          aligns = []
+          for i in range(num):
+              off = phoff + i * entsize
+              if struct.unpack('<I', data[off:off+4])[0] == 1:
+                  aligns.append(struct.unpack('<Q', data[off+48:off+56])[0])
+          print('libovpn3.so PT_LOAD aligns:', [hex(a) for a in aligns])
+          PY
+      - name: Compile wrapper (host stub excluded from dex)
+        run: |
+          set -euo pipefail
+          mkdir -p work/classes work/hoststub-classes
+          # Host interface stub: compile-time only. The base APK carries
+          # the real ir.joje.vpn2.core.OpenVpnTunHost; DexClassLoader is
+          # parent-first, and we keep it out of the dex entirely.
+          javac -source 8 -target 8 -encoding UTF-8 \
+            -cp "$ANDROID_HOME/platforms/android-34/android.jar" \
+            -d work/hoststub-classes \
+            modules/openvpn/hoststub/ir/joje/vpn2/core/OpenVpnTunHost.java
+          javac -g -source 8 -target 8 -encoding UTF-8 \
+            -cp "work/openvpn/classes.jar:work/base/classes.jar:work/notif/classes.jar:work/hoststub-classes:$ANDROID_HOME/platforms/android-34/android.jar" \
+            -d work/classes \
+            modules/openvpn/wrapper/ir/joje/module/openvpn/OpenVpnModule.java
+          find work/classes -name '*.class'
+      - name: Dex wrapper + AAR classes (d8)
+        run: |
+          set -euo pipefail
+          mkdir -p work/dex work/all
+          for a in openvpn base notif; do unzip -o -q "work/$a/classes.jar" -d work/all; done
+          rm -rf work/all/META-INF
+          cp -r work/classes/* work/all/
+          # Host stub must NOT be dexed (base APK provides it).
+          test ! -e work/all/ir/joje/vpn2/core/OpenVpnTunHost.class
+          (cd work/all && jar cf ../merged.jar .)
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --release --min-api 26 \
+            --no-desugaring \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
+            --output work/dex \
+            work/merged.jar
+          test -s work/dex/classes.dex
+          "$ANDROID_HOME/build-tools/35.0.0/dexdump" work/dex/classes.dex > work/dexdump.txt
+          grep -m1 'Lir/joje/module/openvpn/OpenVpnModule;' work/dexdump.txt
+          grep -m1 'Lcom/tim/openvpn/OpenVPNThreadv3;' work/dexdump.txt
+          grep -m1 'Lnet/openvpn/ovpn3/ClientAPI_OpenVPNClient;' work/dexdump.txt
+          if grep -q 'Class descriptor.*Lir/joje/vpn2/core/OpenVpnTunHost;' work/dexdump.txt; then
+            echo "host stub leaked into dex"; exit 1
+          fi
+          ls -la work/dex/
+      - name: Package module zip (arm64 only, deterministic)
+        run: |
+          set -euo pipefail
+          rm -rf stage && mkdir -p stage/lib/arm64-v8a
+          cp modules/openvpn/module.json stage/module.json
+          python3 -m json.tool stage/module.json > /dev/null
+          cp work/dex/classes.dex stage/classes.dex
+          cp work/openvpn/jni/arm64-v8a/libovpn3.so stage/lib/arm64-v8a/libovpn3.so
+          # pie_openvpn.* assets (OpenVPN2 exec) deliberately not shipped.
+          find stage -exec touch -t 202701010000 {} +
+          (cd stage && zip -X -9 -r "../${MODULE_FILE}" module.json classes.dex lib/arm64-v8a/libovpn3.so)
+          unzip -l "${MODULE_FILE}"
+          test "$(unzip -Z1 "${MODULE_FILE}" | wc -l)" = "3"
+          SIZE=$(stat -c%s "${MODULE_FILE}")
+          SHA=$(sha256sum "${MODULE_FILE}" | cut -d' ' -f1)
+          echo "MODULE_SIZE=${SIZE}" >> "$GITHUB_ENV"
+          echo "MODULE_SHA256=${SHA}" >> "$GITHUB_ENV"
+          {
+            echo "### OpenVPN3 module (TUN owner, no SOCKS)"
+            echo "- tim06 openvpn: ${OPENVPN_VERSION} (aar sha256 ${OPENVPN_SHA256})"
+            echo "- file: ${MODULE_FILE}"
+            echo "- size: ${SIZE} bytes"
+            echo "- sha256: ${SHA}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "size=${SIZE} sha256=${SHA}"
+      - uses: actions/upload-artifact@v4
+        with: { name: openvpn-module, path: openvpn-arm64.zip }
+      - name: Publish to modules-v1 release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release create "${RELEASE_TAG}" \
+              --title "Joje VPN2 downloadable modules" \
+              --notes "On-demand engine modules (arm64). The app downloads these on user tap and verifies SHA-256 before loading."
+          fi
+          gh release upload "${RELEASE_TAG}" "${MODULE_FILE}" --clobber
+          gh release view "${RELEASE_TAG}" --json assets \
+            --jq '.assets[] | "\(.name) \(.size) \(.digest // "") \(.url)"'
+      - name: Verify published asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+            --jq '.assets[] | select(.name=="openvpn-arm64.zip") | {name, size, digest, browser_download_url}'
+          ASSET_SIZE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+            --jq '.assets[] | select(.name=="openvpn-arm64.zip") | .size')
+          test -n "$ASSET_SIZE"
+          test "$ASSET_SIZE" = "$MODULE_SIZE"
+          echo "published ${MODULE_FILE}: ${ASSET_SIZE} bytes, sha256 ${MODULE_SHA256}"

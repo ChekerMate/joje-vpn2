@@ -37,6 +37,13 @@ object ModuleCore {
                 // dashboard; if not signed in the module errors with the
                 // dashboard URL and stays running for sign-in.
                 "firefox" -> File(context.filesDir, "firefox").apply { mkdirs() }.absolutePath
+                "mihomo" -> link?.takeIf { it.contains("proxies:") || it.contains("proxy-providers:") }
+                    ?: return@withContext "کانفیگ Clash (YAML) انتخاب نشده"
+                "psiphon" -> {
+                    val f = File(context.filesDir, "psiphon/sponsor.json")
+                    if (!f.exists()) return@withContext "اول کانفیگ اسپانسر Psiphon را وارد کن؛ بدون آن وصل نمی‌شود (sponsor@psiphon.ca)"
+                    f.absolutePath + "|10816|110"
+                }
                 else -> return@withContext "ماژول ناشناخته"
             }
             val statusFile = File(context.filesDir, "engine-$moduleId.status")
@@ -49,7 +56,7 @@ object ModuleCore {
             var port = -1
             // Tor bootstrap over Snowflake can take ~2 minutes on a
             // filtered line; other modules come up in seconds.
-            repeat(if (moduleId == "tor" || moduleId == "dns" || moduleId == "firefox") 700 else 150) {
+            repeat(if (moduleId == "tor" || moduleId == "dns" || moduleId == "firefox" || moduleId == "mihomo" || moduleId == "psiphon") 700 else 150) {
                 if (statusFile.exists()) {
                     val s = statusFile.readText().trim()
                     if (s.startsWith("OK:")) { port = s.removePrefix("OK:").toIntOrNull() ?: -1; return@repeat }
@@ -74,6 +81,38 @@ object ModuleCore {
             }
             "${m.fa} در حال اتصال است…"
         }
+
+    /** TUN-owner engines (OpenVPN3/OpenConnect): own VpnService, no SOCKS. */
+    suspend fun startTunOwner(context: Context, moduleId: String, arg: String): String =
+        withContext(Dispatchers.IO) {
+            val m = Modules.catalog.first { it.id == moduleId }
+            if (!Modules.installed(context, m))
+                return@withContext "ماژول ${m.fa} نصب نیست؛ از تب موتورها دانلودش کن (${m.sizeMb} مگ)"
+            val statusFile = File(context.filesDir, "engine-$moduleId.status")
+            statusFile.delete()
+            val cls = if (moduleId == "openvpn") OpenVpnVpnService::class.java
+                      else OpenConnectVpnService::class.java
+            context.startService(Intent(context, cls).apply {
+                action = EngineService.ACTION_START
+                putExtra(EngineService.EXTRA_MODULE, moduleId)
+                putExtra(EngineService.EXTRA_ARG, arg)
+            })
+            repeat(700) {
+                if (statusFile.exists()) {
+                    val s = statusFile.readText().trim()
+                    if (s.startsWith("OK:")) return@withContext "${m.fa} وصل شد ✅"
+                    if (s.startsWith("ERR:")) return@withContext "موتور ${m.fa} خطا داد: ${s.removePrefix("ERR:")}"
+                    if (s.startsWith("DONE:")) return@withContext "${m.fa} قطع شد: ${s.removePrefix("DONE:")}"
+                }
+                delay(200)
+            }
+            "${m.fa} بالا نیامد؛ لاگ را ببین"
+        }
+
+    fun stopTunOwners(context: Context) {
+        for (cls in listOf(OpenVpnVpnService::class.java, OpenConnectVpnService::class.java))
+            context.startService(Intent(context, cls).apply { action = EngineService.ACTION_STOP })
+    }
 
     /**
      * thefeed is NOT a VPN: it starts the DNS feed client in its own
@@ -116,11 +155,14 @@ object ModuleCore {
         "dns" -> EngineServiceDns::class.java
         "firefox" -> EngineServiceFirefox::class.java
         "thefeed" -> EngineServiceThefeed::class.java
+        "mihomo" -> EngineServiceMihomo::class.java
+        "psiphon" -> EngineServicePsiphon::class.java
+        "strongswan" -> EngineServiceStrongSwan::class.java
         else -> EngineService::class.java
     }
 
     fun stop(context: Context) {
-        for (id in listOf("xray", "warp", "amneziawg", "tor", "dns", "firefox", "thefeed")) {
+        for (id in listOf("xray", "warp", "amneziawg", "tor", "dns", "firefox", "thefeed", "mihomo", "psiphon", "strongswan")) {
             context.startService(Intent(context, serviceClass(id)).apply {
                 action = EngineService.ACTION_STOP
             })

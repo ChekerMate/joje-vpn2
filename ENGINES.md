@@ -367,3 +367,17 @@ per-engine notices + source links in NOTICE.md and in the module manifest.
 - **Remaining engines:** Firefox/Arman + thefeed, mihomo /
   OpenConnect / strongSwan, Psiphon (needs sponsor ID) / Lantern
   (external), OpenVPN3 (TUN-owner redesign, above).
+
+- **Remaining engines pass (2027-01-01):** mihomo module built
+  (flint-proxy/libmihomo-android v1.19.36-flint.5 signed AAR, arm64
+  ~16.5 MB zip, :engine_mihomo, SOCKS 10820, YAML contract enforced);
+  OpenConnect 9.21 TUN-owner module (upstream android/Makefile + JNI
+  standalone, cert pinning, experimental/untested, own server);
+  strongSwan SKELETON module (native libs CI-built, Java frontend not
+  wired — not connecting, labeled in UI); OpenVPN3 TUN-owner module
+  (tim06 AAR pinned, AGPL-3.0 reading, host OpenVpnVpnService in base
+  APK, sing-box bypassed, untested on real profile); Psiphon module
+  sponsor-gated (no identifiers shipped; needs config issued by
+  Psiphon team via sponsor@psiphon.ca); Lantern EXTERNAL only
+  (backend credentials elided from public source — embedding would
+  not connect). Device tests pending for all.

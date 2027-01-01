@@ -72,7 +72,7 @@ object ConfigParser {
                 when {
                     j.has("outbounds") -> SubResult(emptyList(), singBoxJson = source)
                     j.has("proxies") || j.has("proxy-groups") ->
-                        SubResult(emptyList(), errorFa = "این اشتراک فرمت Clash است؛ در پنل BPB خروجی sing-box را انتخاب کن (app=singbox) یا لینک اشتراک معمولی را بده.")
+                        SubResult(emptyList(), errorFa = "این اشتراک فرمت Clash است؛ ماژول mihomo را از تب موتورها دانلود کن و متن YAML را به‌عنوان کانفیگ بچسبان، یا خروجی sing-box بگیر.")
                     else -> SubResult(emptyList(), errorFa = "JSON اشتراک شناخته نشد (outbounds ندارد).")
                 }
             } catch (e: Exception) {
@@ -80,7 +80,7 @@ object ConfigParser {
             }
         }
         if (source.contains("proxies:") && source.contains("type:")) {
-            return SubResult(emptyList(), errorFa = "این اشتراک فرمت Clash (YAML) است؛ در پنل BPB خروجی sing-box یا اشتراک معمولی را انتخاب کن.")
+            return SubResult(emptyList(), errorFa = "این اشتراک فرمت Clash (YAML) است؛ ماژول mihomo را دانلود کن و متن YAML را به‌عنوان کانفیگ بچسبان.")
         }
         val links = source.lines().map { it.trim() }
             .filter { detect(it) == CoreType.SING_BOX && it.contains("://") }

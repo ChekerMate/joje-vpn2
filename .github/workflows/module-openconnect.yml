@@ -1,0 +1,174 @@
+name: Module OpenConnect
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "modules/openconnect/**"
+      - ".github/workflows/module-openconnect.yml"
+permissions:
+  contents: write
+concurrency:
+  group: module-openconnect
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # Upstream android/Makefile: "Last tested with android-ndk-r27c".
+      # r27c == 27.2.12479018. 16 KB page alignment (other modules get
+      # it from NDK 28 defaults) is requested explicitly via
+      # EXTRA_LDFLAGS below and verified with readelf.
+      NDK_VERSION: "27.2.12479018"
+      # Pinned upstream (never latest): OpenConnect 9.21, 2026-06-16,
+      # LGPL-2.1-or-later. Tarball SHA-256 measured 2027-01-01 from
+      # infradead.org (PGP-signed upstream; hash pin is our check).
+      OC_VERSION: "9.21"
+      OC_SHA256: "5b32369467db6e5f317aa1ed12cfcbb81ed00bdbc765450b6bfcbdc300944a58"
+      # Mozilla CA bundle via curl.se (cert data 2026-12-03). GnuTLS
+      # has no Android system trust store, so the bundle ships in the
+      # module zip and the host passes its path as caFile. Re-pin
+      # when curl.se publishes a newer bundle (hash check will fail
+      # loudly instead of silently shipping different roots).
+      CACERT_SHA256: "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Install SDK + NDK r27c + autotools
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;$NDK_VERSION"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq autoconf automake libtool pkg-config patchelf file zip
+      - name: Download pinned OpenConnect tarball + CA bundle, verify SHA-256
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/openconnect.tar.gz \
+            "https://www.infradead.org/openconnect/download/openconnect-$OC_VERSION.tar.gz"
+          echo "$OC_SHA256  /tmp/openconnect.tar.gz" | sha256sum -c -
+          curl -fsSL -o /tmp/ca-bundle.pem "https://curl.se/ca/cacert.pem"
+          echo "$CACERT_SHA256  /tmp/ca-bundle.pem" | sha256sum -c -
+          mkdir -p /tmp/oc-src
+          tar --no-same-owner -xzf /tmp/openconnect.tar.gz -C /tmp/oc-src --strip-components=1
+          ls /tmp/oc-src/android/Makefile /tmp/oc-src/java/src/org/infradead/libopenconnect/LibOpenConnect.java
+          grep -m1 'AC_INIT' /tmp/oc-src/configure.ac
+      # Upstream's own Android route: android/Makefile fetch.sh
+      # downloads + SHA-256-verifies every dep (libxml2/GMP/Nettle/
+      # GnuTLS/stoken/lz4, pins are upstream's), builds them static,
+      # then libopenconnect with --enable-jni-standalone (JNI stubs
+      # inside libopenconnect.so) and --with-java.
+      - name: Build libopenconnect for arm64 (upstream android/Makefile)
+        run: |
+          set -euo pipefail
+          cd /tmp/oc-src/android
+          make ARCH=arm64 API_LEVEL=26 \
+            NDK="$ANDROID_HOME/ndk/$NDK_VERSION" \
+            EXTRA_LDFLAGS="-Wl,-z,max-page-size=16384" \
+            -j"$(nproc)" openconnect
+          find aarch64-linux-android/out -name 'libopenconnect*' -exec ls -la {} +
+      - name: Package openconnect-arm64.zip (module.json + classes.dex + lib/arm64-v8a/libopenconnect.so + ca-bundle.pem)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/pkg /tmp/wrapper-classes
+          mkdir -p /tmp/pkg/lib/arm64-v8a /tmp/wrapper-classes
+          # libtool installs a versioned name (libopenconnect.so.5.x);
+          # the module loader needs the plain soname file. Rename and
+          # fix DT_SONAME so System.loadLibrary("openconnect") is exact.
+          SO=$(find /tmp/oc-src/android/aarch64-linux-android/out/lib \
+                 -name 'libopenconnect.so*' -type f | head -1)
+          test -n "$SO"
+          cp "$SO" /tmp/pkg/lib/arm64-v8a/libopenconnect.so
+          patchelf --set-soname libopenconnect.so /tmp/pkg/lib/arm64-v8a/libopenconnect.so
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          file /tmp/pkg/lib/arm64-v8a/libopenconnect.so
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -d \
+            /tmp/pkg/lib/arm64-v8a/libopenconnect.so | grep -E 'SONAME|NEEDED'
+          # JNI stubs must be inside the .so (--enable-jni-standalone).
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D \
+            /tmp/pkg/lib/arm64-v8a/libopenconnect.so \
+            | grep -E 'Java_org_infradead_libopenconnect_LibOpenConnect_(init|mainloop|setupTunFD)'
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D \
+            /tmp/pkg/lib/arm64-v8a/libopenconnect.so | grep -w 'openconnect_mainloop'
+          # 16 KB page alignment for LOAD segments.
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -lW \
+            /tmp/pkg/lib/arm64-v8a/libopenconnect.so | grep -E 'LOAD' 
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -lW \
+            /tmp/pkg/lib/arm64-v8a/libopenconnect.so \
+            | awk '$1=="LOAD" && $NF!="0x4000" && $NF!="0x10000" {bad=1} END {exit bad}'
+          # Compile our wrapper + upstream's Java binding (from the
+          # pinned tarball, not copied into this repo) and dex both.
+          javac -encoding UTF-8 \
+            -cp "$ANDROID_HOME/platforms/android-34/android.jar" \
+            -d /tmp/wrapper-classes \
+            /tmp/oc-src/java/src/org/infradead/libopenconnect/LibOpenConnect.java \
+            modules/openconnect/wrapper/ir/joje/module/openconnect/OpenConnectModule.java
+          "$ANDROID_HOME/build-tools/34.0.0/d8" --min-api 26 \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
+            --output /tmp/pkg \
+            $(find /tmp/wrapper-classes -name '*.class')
+          test -s /tmp/pkg/classes.dex
+          "$ANDROID_HOME/build-tools/34.0.0/dexdump" /tmp/pkg/classes.dex > /tmp/dexdump.txt
+          grep -q "Lir/joje/module/openconnect/OpenConnectModule;" /tmp/dexdump.txt
+          grep -q "Lorg/infradead/libopenconnect/LibOpenConnect;" /tmp/dexdump.txt
+          cp /tmp/ca-bundle.pem /tmp/pkg/ca-bundle.pem
+          cat > /tmp/pkg/module.json <<EOF
+          {
+            "engine": "openconnect",
+            "name": "OpenConnect (AnyConnect/GlobalProtect/Pulse/Fortinet)",
+            "version": "0.1.0",
+            "abi": "arm64-v8a",
+            "minSdk": 26,
+            "entryClass": "ir.joje.module.openconnect.OpenConnectModule",
+            "process": ":engine_openconnect",
+            "socksPort": null,
+            "tunOwner": true,
+            "connecting": "experimental-untested",
+            "files": ["module.json", "classes.dex", "lib/arm64-v8a/libopenconnect.so", "ca-bundle.pem"],
+            "upstream": {"openconnect": "$OC_VERSION", "openconnectSha256": "$OC_SHA256", "caBundleSha256": "$CACERT_SHA256", "deps": "upstream android/Makefile pins (GnuTLS/Nettle/GMP/libxml2/stoken/lz4, SHA-256 verified by upstream fetch.sh)"},
+            "licenses": ["OpenConnect / libopenconnect — LGPL-2.1-or-later (some BSD-3-Clause parts)", "GnuTLS — LGPL-2.1-or-later; Nettle — LGPL-3.0-or-later/GPL-2.0-or-later; GMP — LGPL-3.0-or-later/GPL-2.0-or-later; libxml2 — MIT; stoken — LGPL-2.1; lz4 — BSD-2-Clause", "Mozilla CA bundle via curl.se — MPL-2.0 (certdata)", "Joje VPN2 wrapper — GPL-3.0"],
+            "notes": "TUN-OWNER, no SOCKS: start(String) throws by design; host VpnService subclass in :engine_openconnect calls startVpn(vpnService, argJson) on a thread and polls isTunUp()/state(). sing-box TUN must be off (one active VPN). argJson: server, protocol (anyconnect|gp|pulse|nc|fortinet|f5|array), username, password, group?, otp?, caFile (extracted ca-bundle.pem path), serverCertPin?, clientCert/clientKey?. SAML/SSO unsupported. Cert validation failure rejects unless serverCertPin matches. UNTESTED on a real gateway/device; CI proves build/symbols/dex/hash only."
+          }
+          EOF
+          python3 -m json.tool /tmp/pkg/module.json > /dev/null
+          cd /tmp/pkg && zip -r -9 /tmp/openconnect-arm64.zip module.json classes.dex ca-bundle.pem lib
+          unzip -l /tmp/openconnect-arm64.zip
+          cd /tmp && sha256sum openconnect-arm64.zip | tee openconnect-arm64.zip.sha256
+          echo "SIZE_BYTES=$(stat -c%s /tmp/openconnect-arm64.zip)" >> "$GITHUB_ENV"
+          echo "SHA256=$(cut -d' ' -f1 /tmp/openconnect-arm64.zip.sha256)" >> "$GITHUB_ENV"
+      - name: Publish to modules-v1 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view modules-v1 >/dev/null 2>&1; then
+            gh release create modules-v1 \
+              --title "Engine modules v1" \
+              --notes "Downloadable engine modules for Joje VPN2 (arm64-v8a). Each module zip contains module.json + classes.dex + lib/arm64-v8a/*.so and must run in its own process. Verify the .sha256 sidecar before loading."
+          fi
+          gh release upload modules-v1 /tmp/openconnect-arm64.zip /tmp/openconnect-arm64.zip.sha256 --clobber
+      - name: Verify published asset (download back + hash check)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view modules-v1 --json assets \
+            --jq '.assets[] | select(.name | startswith("openconnect-")) | "\(.name) \(.size) bytes \(.digest // "no-digest")"'
+          rm -rf /tmp/verify && mkdir -p /tmp/verify
+          gh release download modules-v1 -p 'openconnect-arm64.zip' -p 'openconnect-arm64.zip.sha256' -D /tmp/verify
+          cd /tmp/verify && sha256sum -c openconnect-arm64.zip.sha256
+          unzip -l openconnect-arm64.zip
+          {
+            echo "### openconnect-arm64.zip (TUN-owner, experimental-untested)"
+            echo "- size: $SIZE_BYTES bytes"
+            echo "- sha256: \`$SHA256\`"
+            echo "- openconnect pin: \`$OC_VERSION\`"
+            echo "- release: modules-v1"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openconnect-arm64
+          path: |
+            /tmp/openconnect-arm64.zip
+            /tmp/openconnect-arm64.zip.sha256

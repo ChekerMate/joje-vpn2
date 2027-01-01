@@ -1,0 +1,158 @@
+name: Module mihomo (Clash.Meta)
+# Downloadable mihomo module from the signed flint-proxy/libmihomo-android
+# AAR (formerly oviron/libmihomo-android; GPL-3.0, flint fork of
+# MetaCubeX/mihomo). Pinned tag + SHA-256 + GPG signature, verified in CI;
+# bump deliberately, never latest. No gomobile build of our own: upstream
+# ships libclash.so (c-shared Go) + libmihomo-jni.so + Kotlin facade, and
+# we strip it to arm64-v8a. Publishes mihomo-arm64.zip to modules-v1.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "modules/mihomo/**"
+      - ".github/workflows/module-mihomo.yml"
+permissions:
+  contents: write
+concurrency:
+  group: module-mihomo
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # Pinned upstream (never latest): flint-proxy/libmihomo-android
+      # v1.19.36-flint.5 (2026-12-31), bridgeABI 4, mihomo core
+      # v1.19.36-flint.5. AAR carries arm64-v8a + armeabi-v7a + x86_64;
+      # only arm64-v8a is packaged (~16.6 MB zip, ~47.7 MB extracted).
+      LIBMIHOMO_REPO: "flint-proxy/libmihomo-android"
+      LIBMIHOMO_TAG: "v1.19.36-flint.5"
+      LIBMIHOMO_AAR: "libmihomo-android-v1.19.36-flint.5.aar"
+      LIBMIHOMO_AAR_SHA256: "4c1bc6d1e7543c04f2c7643059c9ee34a0dbb2becb0daee0cff1daf886a6e3c1"
+      # Upstream OpenPGP signing key (oviron-signing.pub.asc at the tag).
+      LIBMIHOMO_GPG_FPR: "1139C91B6525883E6783DCF04A94DA488A4C5033"
+      # Compile-classpath only (facade is Kotlin): the dex references
+      # kotlin.* and resolves it from the host APK at runtime, so the
+      # stdlib is NOT packaged. Pin matches the host app (2.2.10).
+      KOTLIN_STDLIB_VERSION: "2.2.10"
+      KOTLIN_STDLIB_SHA256: "9c67cc79efd6b9215b49d2a4308f5f3433537376c7c88e89bdd6729bd096e61a"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      # build-tools 35: the Kotlin facade classes are Java 17 bytecode
+      # (major 61); newer d8 dexes/desugars them more reliably.
+      - name: Install SDK build-tools (d8)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;35.0.0"
+      - name: Download pinned AAR + verify SHA-256 and GPG signature
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/$LIBMIHOMO_REPO/releases/download/$LIBMIHOMO_TAG"
+          curl -fL --retry 3 -o "/tmp/$LIBMIHOMO_AAR" "$BASE/$LIBMIHOMO_AAR"
+          curl -fL --retry 3 -o "/tmp/$LIBMIHOMO_AAR.asc" "$BASE/$LIBMIHOMO_AAR.asc"
+          echo "$LIBMIHOMO_AAR_SHA256  /tmp/$LIBMIHOMO_AAR" | sha256sum -c -
+          # Signed AAR: verify the detached OpenPGP signature against the
+          # pinned fingerprint (key fetched at the same pinned tag).
+          curl -fL --retry 3 -o /tmp/oviron-signing.pub.asc \
+            "https://raw.githubusercontent.com/$LIBMIHOMO_REPO/$LIBMIHOMO_TAG/oviron-signing.pub.asc"
+          export GNUPGHOME="$(mktemp -d)"
+          chmod 700 "$GNUPGHOME"
+          gpg --batch --import /tmp/oviron-signing.pub.asc
+          gpg --batch --with-colons --fingerprint \
+            | grep -q "^fpr:::::::::$LIBMIHOMO_GPG_FPR:"
+          gpg --batch --verify "/tmp/$LIBMIHOMO_AAR.asc" "/tmp/$LIBMIHOMO_AAR"
+          ls -la "/tmp/$LIBMIHOMO_AAR"
+          unzip -l "/tmp/$LIBMIHOMO_AAR"
+      - name: Download pinned kotlin-stdlib (compile classpath only)
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/kotlin-stdlib.jar \
+            "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/$KOTLIN_STDLIB_VERSION/kotlin-stdlib-$KOTLIN_STDLIB_VERSION.jar"
+          echo "$KOTLIN_STDLIB_SHA256  /tmp/kotlin-stdlib.jar" | sha256sum -c -
+      - name: Package mihomo-arm64.zip (module.json + classes.dex + lib/arm64-v8a/*.so)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/aar /tmp/pkg /tmp/classes /tmp/wrapper-classes
+          mkdir -p /tmp/aar /tmp/pkg/lib/arm64-v8a /tmp/classes /tmp/wrapper-classes
+          unzip -q "/tmp/$LIBMIHOMO_AAR" -d /tmp/aar
+          # arm64 only: armeabi-v7a / x86_64 never enter the package.
+          test -s /tmp/aar/jni/arm64-v8a/libclash.so
+          test -s /tmp/aar/jni/arm64-v8a/libmihomo-jni.so
+          cp /tmp/aar/jni/arm64-v8a/libclash.so /tmp/aar/jni/arm64-v8a/libmihomo-jni.so \
+            /tmp/pkg/lib/arm64-v8a/
+          unzip -l /tmp/aar/classes.jar | grep -q 'io/github/oviron/libmihomo/Clash.class'
+          unzip -q /tmp/aar/classes.jar -d /tmp/classes
+          rm -rf /tmp/classes/META-INF
+          javac -encoding UTF-8 -source 8 -target 8 \
+            -cp "/tmp/aar/classes.jar:/tmp/kotlin-stdlib.jar" \
+            -d /tmp/wrapper-classes \
+            modules/mihomo/wrapper/ir/joje/module/mihomo/MihomoModule.java
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 26 \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
+            --classpath /tmp/kotlin-stdlib.jar \
+            --output /tmp/pkg \
+            $(find /tmp/classes /tmp/wrapper-classes -name '*.class')
+          test -s /tmp/pkg/classes.dex
+          "$ANDROID_HOME/build-tools/35.0.0/dexdump" /tmp/pkg/classes.dex > /tmp/dexdump.txt
+          grep -q "Lir/joje/module/mihomo/MihomoModule;" /tmp/dexdump.txt
+          grep -q "Lio/github/oviron/libmihomo/Clash;" /tmp/dexdump.txt
+          cat > /tmp/pkg/module.json <<EOF
+          {
+            "engine": "mihomo",
+            "name": "mihomo / Clash.Meta",
+            "version": "1.0.0",
+            "abi": "arm64-v8a",
+            "minSdk": 26,
+            "entryClass": "ir.joje.module.mihomo.MihomoModule",
+            "process": ":engine_mihomo",
+            "socksPort": 10820,
+            "files": ["module.json", "classes.dex", "lib/arm64-v8a/libclash.so", "lib/arm64-v8a/libmihomo-jni.so"],
+            "upstream": {"flint-proxy/libmihomo-android": "$LIBMIHOMO_TAG", "aar": "$LIBMIHOMO_AAR", "aarSha256": "$LIBMIHOMO_AAR_SHA256", "bridgeABI": 4, "core": "mihomo v1.19.36-flint.5 (flint-proxy fork of MetaCubeX/mihomo)"},
+            "licenses": ["libmihomo-android + mihomo — GPL-3.0 (flint-proxy / MetaCubeX)", "Joje VPN2 wrapper — GPL-3.0"],
+            "notes": "Own Go runtime (libclash.so): load only in :engine_mihomo, never with libbox. DexClassLoader librarySearchPath must include extracted lib/arm64-v8a; facade kotlin.* references resolve from the host APK kotlin-stdlib via the parent class loader. start(yamlConfig) takes a full Clash YAML profile (top-level proxies:/proxy-providers: required), strips inbound/TUN/external-controller/auth keys, forces SOCKS5 127.0.0.1:10820 + allow-lan false + tun.enable false + dns.listen blank, writes it to modules/mihomo/home/config.yaml, and returns 10820 only after the SOCKS inbound answers a no-auth greeting. First apply may download geo databases / fetch proxy-providers (up to ~110s); on setup timeout kill :engine_mihomo. stop() closes all inbounds; the Go runtime stays in-process."
+          }
+          EOF
+          python3 -m json.tool /tmp/pkg/module.json > /dev/null
+          cd /tmp/pkg && zip -r -9 /tmp/mihomo-arm64.zip module.json classes.dex lib
+          unzip -l /tmp/mihomo-arm64.zip
+          test "$(unzip -Z1 /tmp/mihomo-arm64.zip | grep -vc '/$')" = "4"
+          cd /tmp && sha256sum mihomo-arm64.zip | tee mihomo-arm64.zip.sha256
+          echo "SIZE_BYTES=$(stat -c%s /tmp/mihomo-arm64.zip)" >> "$GITHUB_ENV"
+          echo "SHA256=$(cut -d' ' -f1 /tmp/mihomo-arm64.zip.sha256)" >> "$GITHUB_ENV"
+      - name: Publish to modules-v1 release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view modules-v1 >/dev/null 2>&1; then
+            gh release create modules-v1 \
+              --title "Engine modules v1" \
+              --notes "Downloadable engine modules for Joje VPN2 (arm64-v8a). Each module zip contains module.json + classes.dex + lib/arm64-v8a/*.so and must run in its own process. Verify the .sha256 sidecar before loading."
+          fi
+          gh release upload modules-v1 /tmp/mihomo-arm64.zip /tmp/mihomo-arm64.zip.sha256 --clobber
+      - name: Verify published asset (download back + hash check)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view modules-v1 --json assets \
+            --jq '.assets[] | select(.name | startswith("mihomo-")) | "\(.name) \(.size) bytes \(.digest // "no-digest")"'
+          rm -rf /tmp/verify && mkdir -p /tmp/verify
+          gh release download modules-v1 -p 'mihomo-arm64.zip' -p 'mihomo-arm64.zip.sha256' -D /tmp/verify
+          cd /tmp/verify && sha256sum -c mihomo-arm64.zip.sha256
+          unzip -l mihomo-arm64.zip
+          {
+            echo "### mihomo-arm64.zip"
+            echo "- size: $SIZE_BYTES bytes"
+            echo "- sha256: \`$SHA256\`"
+            echo "- libmihomo-android pin: \`$LIBMIHOMO_TAG\` (AAR sha256 \`$LIBMIHOMO_AAR_SHA256\`, GPG $LIBMIHOMO_GPG_FPR)"
+            echo "- release: modules-v1"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mihomo-arm64
+          path: |
+            /tmp/mihomo-arm64.zip
+            /tmp/mihomo-arm64.zip.sha256

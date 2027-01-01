@@ -113,6 +113,9 @@ fun App() {
                     ModuleCore.start(ctx, "amneziawg", p.raw)
                 Pattng.needsXray(p.raw) -> ModuleCore.start(ctx, "xray", p.raw)
                 p.core == CoreType.SSH -> SshCore.start(ctx, Profile(p.name, p.core, p.raw))
+                p.core == CoreType.OPENVPN -> ModuleCore.startTunOwner(ctx, "openvpn", p.raw)
+                p.raw.contains("proxies:") || p.raw.contains("proxy-providers:") ->
+                    ModuleCore.start(ctx, "mihomo", p.raw)
                 else -> core.start(ctx, Profile(p.name, p.core, p.raw))
             }
             status = msg
@@ -124,7 +127,7 @@ fun App() {
     }
     fun disconnect() {
         scope.launch {
-            SingBoxCore().stop(ctx); WireGuardCore().stop(ctx); ModuleCore.stop(ctx); SshCore.stop(ctx); SlipstreamCore.stop()
+            SingBoxCore().stop(ctx); WireGuardCore().stop(ctx); ModuleCore.stop(ctx); ModuleCore.stopTunOwners(ctx); SshCore.stop(ctx); SlipstreamCore.stop()
             connected = false; status = "قطع شد"
         }
     }

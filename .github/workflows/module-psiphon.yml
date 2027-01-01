@@ -1,0 +1,127 @@
+name: Build Psiphon module (sponsor-gated)
+# Downloadable Psiphon module from Psiphon's official Maven-style
+# distribution (ca.psiphon:psiphontunnel, GPL-3.0). Pinned version +
+# SHA-256; bump deliberately. SPONSOR-GATED: this zip contains code
+# only — no PropagationChannelId/SponsorId, no server entries. It
+# activates only with a sponsor config JSON issued by the Psiphon team
+# (sponsor@psiphon.ca) and supplied by the user/host; the wrapper
+# refuses missing/placeholder identifiers. Until a sponsor config
+# exists the app UI must present Psiphon as EXTERNAL, not downloadable
+# and ready. See modules/psiphon/README.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "modules/psiphon/**"
+      - ".github/workflows/module-psiphon.yml"
+permissions:
+  contents: write
+env:
+  PSIPHON_VERSION: "2.0.44"
+  PSIPHON_SHA256: aad970e07edde422d1fd0f1ecfc2922438270941145ad0c7d8ccd9c493471e93
+  MODULE_FILE: psiphon-arm64.zip
+  RELEASE_TAG: modules-v1
+jobs:
+  module-psiphon:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Install Android build-tools (d8)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;35.0.0"
+      - name: Download pinned AAR from Psiphon distribution + verify SHA-256
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          curl -fsSL --retry 3 -o work/psiphon.aar \
+            "https://raw.githubusercontent.com/Psiphon-Labs/psiphon-tunnel-core-Android-library/master/ca/psiphon/psiphontunnel/${PSIPHON_VERSION}/psiphontunnel-${PSIPHON_VERSION}.aar"
+          echo "${PSIPHON_SHA256}  work/psiphon.aar" | sha256sum -c -
+          ls -la work/psiphon.aar
+          mkdir -p work/aar
+          unzip -o -q work/psiphon.aar -d work/aar
+          test -s work/aar/classes.jar
+          test -s work/aar/jni/arm64-v8a/libgojni.so
+          unzip -l work/aar/classes.jar | grep -E 'ca/psiphon/PsiphonTunnel\.class|psi/Psi\.class|go/Seq\.class'
+          ls -la work/aar/jni/arm64-v8a/libgojni.so
+      - name: Compile wrapper against AAR classes
+        run: |
+          set -euo pipefail
+          mkdir -p work/classes
+          javac -g -source 8 -target 8 -encoding UTF-8 \
+            -cp "work/aar/classes.jar:$ANDROID_HOME/platforms/android-34/android.jar" \
+            -d work/classes \
+            modules/psiphon/wrapper/ir/joje/module/psiphon/PsiphonModule.java
+          find work/classes -name '*.class'
+      - name: Dex wrapper + AAR classes (d8)
+        run: |
+          set -euo pipefail
+          mkdir -p work/dex work/all
+          unzip -o -q work/aar/classes.jar -d work/all
+          rm -rf work/all/META-INF
+          cp -r work/classes/* work/all/
+          (cd work/all && jar cf ../merged.jar .)
+          "$ANDROID_HOME/build-tools/35.0.0/d8" --release --min-api 26 \
+            --no-desugaring \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
+            --output work/dex \
+            work/merged.jar
+          test -s work/dex/classes.dex
+          "$ANDROID_HOME/build-tools/35.0.0/dexdump" work/dex/classes.dex > work/dexdump.txt
+          grep -m1 'Lir/joje/module/psiphon/PsiphonModule;' work/dexdump.txt
+          grep -m1 'Lca/psiphon/PsiphonTunnel;' work/dexdump.txt
+          ls -la work/dex/
+      - name: Package module zip (arm64 only, deterministic)
+        run: |
+          set -euo pipefail
+          rm -rf stage && mkdir -p stage/lib/arm64-v8a
+          cp modules/psiphon/module.json stage/module.json
+          python3 -m json.tool stage/module.json > /dev/null
+          cp work/dex/classes.dex stage/classes.dex
+          cp work/aar/jni/arm64-v8a/libgojni.so stage/lib/arm64-v8a/libgojni.so
+          find stage -exec touch -t 202701010000 {} +
+          (cd stage && zip -X -9 -r "../${MODULE_FILE}" module.json classes.dex lib/arm64-v8a/libgojni.so)
+          unzip -l "${MODULE_FILE}"
+          test "$(unzip -Z1 "${MODULE_FILE}" | wc -l)" = "3"
+          SIZE=$(stat -c%s "${MODULE_FILE}")
+          SHA=$(sha256sum "${MODULE_FILE}" | cut -d' ' -f1)
+          echo "MODULE_SIZE=${SIZE}" >> "$GITHUB_ENV"
+          echo "MODULE_SHA256=${SHA}" >> "$GITHUB_ENV"
+          {
+            echo "### Psiphon module (sponsor-gated, no config inside)"
+            echo "- ca.psiphon:psiphontunnel: ${PSIPHON_VERSION} (aar sha256 ${PSIPHON_SHA256})"
+            echo "- file: ${MODULE_FILE}"
+            echo "- size: ${SIZE} bytes"
+            echo "- sha256: ${SHA}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "size=${SIZE} sha256=${SHA}"
+      - uses: actions/upload-artifact@v4
+        with: { name: psiphon-module, path: psiphon-arm64.zip }
+      - name: Publish to modules-v1 release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release create "${RELEASE_TAG}" \
+              --title "Joje VPN2 downloadable modules" \
+              --notes "On-demand engine modules (arm64). The app downloads these on user tap and verifies SHA-256 before loading."
+          fi
+          gh release upload "${RELEASE_TAG}" "${MODULE_FILE}" --clobber
+          gh release view "${RELEASE_TAG}" --json assets \
+            --jq '.assets[] | "\(.name) \(.size) \(.digest // "") \(.url)"'
+      - name: Verify published asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+            --jq '.assets[] | select(.name=="psiphon-arm64.zip") | {name, size, digest, browser_download_url}'
+          ASSET_SIZE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+            --jq '.assets[] | select(.name=="psiphon-arm64.zip") | .size')
+          test -n "$ASSET_SIZE"
+          test "$ASSET_SIZE" = "$MODULE_SIZE"
+          echo "published ${MODULE_FILE}: ${ASSET_SIZE} bytes, sha256 ${MODULE_SHA256}"

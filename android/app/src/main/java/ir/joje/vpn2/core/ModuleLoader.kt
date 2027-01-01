@@ -25,6 +25,11 @@ object ModuleLoader {
         "dns" -> "ir.joje.module.dns.DnsModule"
         "firefox" -> "ir.joje.module.firefox.FirefoxModule"
         "thefeed" -> "ir.joje.module.thefeed.ThefeedModule"
+        "mihomo" -> "ir.joje.module.mihomo.MihomoModule"
+        "psiphon" -> "ir.joje.module.psiphon.PsiphonModule"
+        "openvpn" -> "ir.joje.module.openvpn.OpenVpnModule"
+        "openconnect" -> "ir.joje.module.openconnect.OpenConnectModule"
+        "strongswan" -> "ir.joje.module.strongswan.StrongSwanModule"
         else -> null
     }
 
@@ -51,6 +56,7 @@ object ModuleLoader {
         val loader = DexClassLoader(dex.absolutePath, null, nativeDir, ctx.classLoader)
         val cls = loader.loadClass(entryClass(m.id) ?: error("ماژول ناشناخته"))
         instance = cls.getDeclaredConstructor().newInstance()
+        runCatching { instance!!.javaClass.getMethod("setContext", Context::class.java).invoke(instance, ctx) }
         loadedId = m.id
         return instance!!
     }

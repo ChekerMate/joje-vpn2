@@ -3,6 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application android:label="جوجه VPN" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true" android:extractNativeLibs="true" android:theme="@style/Theme.JojeVPN2">
         <activity android:name=".MainActivity" android:exported="true">
@@ -26,5 +27,14 @@
         <service android:name=".core.EngineServiceDns" android:exported="false" android:process=":engine_dns" />
         <service android:name=".core.EngineServiceFirefox" android:exported="false" android:process=":engine_firefox" />
         <service android:name=".core.EngineServiceThefeed" android:exported="false" android:process=":engine_thefeed" />
+        <service android:name=".core.EngineServiceMihomo" android:exported="false" android:process=":engine_mihomo" />
+        <service android:name=".core.EngineServicePsiphon" android:exported="false" android:process=":engine_psiphon" />
+        <service android:name=".core.EngineServiceStrongSwan" android:exported="false" android:process=":engine_strongswan" />
+        <service android:name=".core.OpenVpnVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:process=":engine_openvpn">
+            <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
+        </service>
+        <service android:name=".core.OpenConnectVpnService" android:permission="android.permission.BIND_VPN_SERVICE" android:exported="false" android:process=":engine_openconnect">
+            <intent-filter><action android:name="android.net.VpnService" /></intent-filter>
+        </service>
     </application>
 </manifest>

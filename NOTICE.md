@@ -15,3 +15,9 @@
 - UI layout inspired by MLM VPN (mlmvpn/mlmvpn_android, GPLv3) — original implementation, no assets/icons/code copied
 - DNS module (downloadable, modules/dns): MasterDnsVPN — masterking32, MIT, pinned commit in .github/workflows/module-dns.yml (facade injected into pinned clone in CI; no upstream code in this repo); VayDNS — net2share, CC0-1.0, pinned commit (dnstt via its DnsttCompat wire format)
 - Slipstream (bundled executable libslipstream_client.so) — Mygod/slipstream-rust, Apache-2.0, pinned commit in .github/workflows/build.yml
+- mihomo module (downloadable, modules/mihomo): libmihomo-android + mihomo core — flint-proxy (fork of MetaCubeX/mihomo), GPL-3.0, pinned signed AAR tag + SHA-256 + GPG fingerprint in .github/workflows/module-mihomo.yml
+- OpenConnect module (downloadable, modules/openconnect): OpenConnect/libopenconnect 9.21 — LGPL-2.1-or-later (GnuTLS/Nettle/GMP/libxml2/stoken/lz4 static, upstream android/Makefile pins); Mozilla CA bundle via curl.se — MPL-2.0. Pinned version + SHA-256 in .github/workflows/module-openconnect.yml. TUN-owner, experimental/untested
+- strongSwan module (downloadable, modules/strongswan): strongSwan android-2.7.0 (6.2.0) — GPL-2.0-or-later; OpenSSL 3.5.10 — Apache-2.0. Pinned commit + SHA-256 in .github/workflows/module-strongswan.yml. SKELETON: native libs only, not connecting
+- OpenVPN module (downloadable, modules/openvpn): OpenVPN3 core — OpenVPN Inc., AGPL-3.0-or-MPL-2.0 (shipped under AGPL-3.0, source github.com/OpenVPN/openvpn3); tim06/ics-openvpn wrapper — GPL-2.0 lineage, pinned in .github/workflows/module-openvpn.yml (Maven Apache-2.0 claim not relied on)
+- Psiphon module (downloadable, modules/psiphon): psiphon-tunnel-core — Psiphon Inc., GPL-3.0, pinned in .github/workflows/module-psiphon.yml; no sponsor config/identifiers shipped
+- Lantern — external only, no module (backend credentials not public); see modules/lantern/README.md
