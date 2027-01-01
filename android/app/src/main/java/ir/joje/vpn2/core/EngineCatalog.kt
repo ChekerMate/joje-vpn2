@@ -1,0 +1,60 @@
+package ir.joje.vpn2.core
+
+/**
+ * Catalog of connection engines/methods, inspired by the multi-engine idea of
+ * MLM VPN (https://github.com/mlmvpn/mlmvpn_android, GPLv3, original developer:
+ * mlmvpn). No MLM code is copied here; this is an original reimplementation of
+ * the catalog concept for Joje VPN. Status is honest per engine.
+ */
+enum class EngineStatus(val fa: String) {
+    REAL("✅ واقعی در این برنامه"),
+    CONFIG("⚠️ کانفیگ ساخته/بررسی می‌شود، هسته بومی به‌زودی"),
+    OWN_ACCOUNT("🔑 با اکانت/کانفیگ خودت"),
+    EXTERNAL("🔗 برنامه جدا — از قبل نصب کن"),
+    PLANNED("🛠 در برنامه آینده"),
+}
+
+data class Engine(val name: String, val fa: String, val status: EngineStatus)
+
+object EngineCatalog {
+    val engines = listOf(
+        Engine("Xray / V2Ray", "برای پارامترهای PattNG (fm/cs/fp) لازم است؛ پارسر نگهشان می‌دارد، هسته مرحله بعد", EngineStatus.CONFIG),
+        Engine("sing-box", "همان پروتکل‌ها + Hysteria2/TUIC؛ مالک TUN، روش اصلی ما (BPB)", EngineStatus.REAL),
+        Engine("WireGuard", "سریع و ساده؛ خامش راحت شناسایی می‌شود", EngineStatus.REAL),
+        Engine("OpenVPN", "فایل .ovpn خودت", EngineStatus.CONFIG),
+        Engine("AmneziaWG / Amnezia", "WireGuard مبهم‌شده + Hysteria2", EngineStatus.OWN_ACCOUNT),
+        Engine("WARP / MASQUE", "Cloudflare WARP و WARP-in-WARP با انتخاب کشور خروجی", EngineStatus.OWN_ACCOUNT),
+        Engine("Outline", "کلید ss:// خودت", EngineStatus.CONFIG),
+        Engine("Proton VPN", "سرور رایگان با اکانت خودت، پروتکل Stealth", EngineStatus.EXTERNAL),
+        Engine("Windscribe", "با اکانت خودت", EngineStatus.OWN_ACCOUNT),
+        Engine("FENIX (Firefox VPN)", "با اکانت فایرفاکس خودت", EngineStatus.OWN_ACCOUNT),
+        Engine("Psiphon", "چندپروتکلی، مخصوص فیلترینگ شدید", EngineStatus.EXTERNAL),
+        Engine("Tor + Snowflake/WebTunnel", "کند ولی آخرین راه؛ بریج را از قبل تنظیم کن", EngineStatus.EXTERNAL),
+        Engine("Lantern", "رایگان، سریع‌تر از Tor", EngineStatus.EXTERNAL),
+        Engine("Geph", "موتور ضدفیلتر جدا", EngineStatus.EXTERNAL),
+        Engine("URnetwork", "شبکه همتا‌به‌همتا", EngineStatus.EXTERNAL),
+        Engine("Ceno", "مرورگر همتا‌به‌همتا", EngineStatus.EXTERNAL),
+        Engine("Cloudflare Panel / BPB", "پنل Worker خودت روی Cloudflare؛ کانفیگش را اینجا بچسبان", EngineStatus.CONFIG),
+        Engine("GitHub Tunnel", "سرور ابری روی اکانت GitHub خودت", EngineStatus.PLANNED),
+        Engine("Telegram Proxy", "پروکسی تلگرام روی Cloudflare خودت", EngineStatus.PLANNED),
+        Engine("Clean-IP Scanner", "اسکن آی‌پی تمیز Cloudflare و رتبه‌بندی با پینگ واقعی", EngineStatus.REAL),
+        Engine("Scout (تست همه روش‌ها)", "همه کانفیگ‌ها را روی خط خودت تست و رتبه‌بندی می‌کند", EngineStatus.REAL),
+        Engine("Adaptive / FLUX-like", "مسابقه چند مسیر و انتخاب بهترین برای هر برنامه", EngineStatus.PLANNED),
+        Engine("Smart Iran Routing", "سایت‌های ایرانی مستقیم، بقیه از تونل (در خروجی sing-box)", EngineStatus.CONFIG),
+        Engine("Game Booster", "انتخاب مسیر کم‌پینگ برای بازی + DNS ضدتحریم", EngineStatus.PLANNED),
+        Engine("Config Studio", "پنل کاربر/حجم/زمان روی Worker خودت", EngineStatus.PLANNED),
+        Engine("hev-socks5-tunnel", "پل TUN به SOCKS برای همه موتورهای بعدی", EngineStatus.CONFIG),
+        Engine("mihomo / Clash.Meta", "حجم بالا و AAR رسمی ندارد؛ فعلاً نه", EngineStatus.PLANNED),
+        Engine("AmneziaWG", "WireGuard مبهم‌شده، مرحله ۲", EngineStatus.PLANNED),
+        Engine("MasterDnsVPN", "بهترین تونل DNS برای نت ملی، مرحله ۵", EngineStatus.PLANNED),
+        Engine("VayDNS / dnstt", "تونل DNS، مرحله ۵", EngineStatus.PLANNED),
+        Engine("thefeed", "خواندن تلگرام فقط با DNS در قطع کامل؛ پشتیبان نت ملی", EngineStatus.PLANNED),
+        Engine("NaiveProxy", "مرحله ۶ با Xray", EngineStatus.PLANNED),
+        Engine("SSH / SOCKS5 دستی", "با سرور خودت", EngineStatus.PLANNED),
+        Engine("OpenConnect / IKEv2", "با سرور خودت، اولویت پایین", EngineStatus.PLANNED),
+        Engine("دانلودر گیت‌هاب", "ریلیز و سورس پروژه از داخل اپ", EngineStatus.REAL),
+        Engine("Gereh-like Messenger", "پیام‌رسان گوشی‌به‌گوشی بدون سرور", EngineStatus.PLANNED),
+    )
+
+    fun render(): String = engines.joinToString("\n\n") { "• ${it.name} — ${it.status.fa}\n  ${it.fa}" }
+}
