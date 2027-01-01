@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application android:label="جوجه VPN" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
-        android:supportsRtl="true" android:theme="@style/Theme.JojeVPN2">
+        android:supportsRtl="true" android:extractNativeLibs="true" android:theme="@style/Theme.JojeVPN2">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -22,5 +22,6 @@
         <service android:name=".core.EngineServiceWarp" android:exported="false" android:process=":engine_warp" />
         <service android:name=".core.EngineServiceAmneziaWg" android:exported="false" android:process=":engine_amneziawg" />
         <service android:name=".core.EngineServiceTor" android:exported="false" android:process=":engine_tor" />
+        <service android:name=".core.EngineServiceDns" android:exported="false" android:process=":engine_dns" />
     </application>
 </manifest>

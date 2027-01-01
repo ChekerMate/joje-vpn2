@@ -124,7 +124,7 @@ fun App() {
     }
     fun disconnect() {
         scope.launch {
-            SingBoxCore().stop(ctx); WireGuardCore().stop(ctx); ModuleCore.stop(ctx); SshCore.stop(ctx)
+            SingBoxCore().stop(ctx); WireGuardCore().stop(ctx); ModuleCore.stop(ctx); SshCore.stop(ctx); SlipstreamCore.stop()
             connected = false; status = "قطع شد"
         }
     }
@@ -646,6 +646,7 @@ fun Engines() {
                 }
             }
         }
+        item { DnsSetup { msg = it } }
         item { Text("کاتالوگ کامل", fontWeight = FontWeight.Bold) }
         items(EngineCatalog.engines) { e ->
             Card(shape = RoundedCornerShape(18.dp),
@@ -656,6 +657,83 @@ fun Engines() {
                     Text(e.fa, color = Muted, fontSize = 13.sp)
                 }
             }
+        }
+    }
+}
+
+/**
+ * National-DNS setup: MasterDNS / VayDNS / dnstt (downloadable module)
+ * and Slipstream (bundled). Honest: every one needs the user's own
+ * delegated domain + server on UDP/53 — no free public server exists
+ * in the app. Fields persist in prefs; keys stay on the phone.
+ */
+@Composable
+fun DnsSetup(onMsg: (String) -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    val prefs = ctx.getSharedPreferences("joje", Context.MODE_PRIVATE)
+    var engine by remember { mutableStateOf(prefs.getString("dns_engine", "masterdns") ?: "masterdns") }
+    var domain by remember { mutableStateOf(prefs.getString("dns_domain", "") ?: "") }
+    var key by remember { mutableStateOf(prefs.getString("dns_key", "") ?: "") }
+    var resolver by remember { mutableStateOf(prefs.getString("dns_resolver", "8.8.8.8") ?: "8.8.8.8") }
+    var busy by remember { mutableStateOf(false) }
+    Card(shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("🌐 DNS ملی — برای قطع کامل اینترنت", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("این موتورها فقط با DNS وصل می‌شن، ولی سرور رایگان عمومی ندارن: " +
+                "دامنه خودت باید با رکورد NS به سروری با IP عمومی و پورت UDP/53 وصل باشد " +
+                "و پشتش پروکسی SOCKS5 اجرا شود. روی InstaBox/Botkeep نمی‌شود (IP عمومی ندارن). " +
+                "سرعتشان کم است؛ آخرین راه‌اند، نه راه هر روز.",
+                color = Muted, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("masterdns" to "MasterDNS", "vaydns" to "VayDNS",
+                    "dnstt" to "dnstt", "slipstream" to "Slipstream").forEach { (id, label) ->
+                    FilterChip(selected = engine == id, onClick = { engine = id },
+                        label = { Text(label, fontSize = 12.sp) })
+                }
+            }
+            OutlinedTextField(domain, { domain = it }, Modifier.fillMaxWidth(),
+                label = { Text("دامنه تونل (مثل t.example.com)") }, singleLine = true)
+            OutlinedTextField(key, { key = it }, Modifier.fillMaxWidth(),
+                label = { Text(if (engine == "masterdns") "کلید رمز مشترک با سرور"
+                               else if (engine == "slipstream") "کلید لازم نیست"
+                               else "کلید عمومی سرور (۶۴ حرف hex)") },
+                singleLine = true, enabled = engine != "slipstream")
+            OutlinedTextField(resolver, { resolver = it }, Modifier.fillMaxWidth(),
+                label = { Text(if (engine == "masterdns")
+                    "رزولورها (با کاما جدا کن)" else "رزولور (مثل 8.8.8.8:53)") },
+                singleLine = true)
+            Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                prefs.edit().putString("dns_engine", engine)
+                    .putString("dns_domain", domain).putString("dns_key", key)
+                    .putString("dns_resolver", resolver).apply()
+                busy = true
+                onMsg("در حال اتصال $engine… تونل DNS کنده، تا ۲ دقیقه صبر کن 🐢")
+                scope.launch(Dispatchers.IO) {
+                    val r = if (engine == "slipstream") {
+                        SlipstreamCore.start(ctx, domain,
+                            if (resolver.contains(":")) resolver else "$resolver:53")
+                    } else {
+                        val m = Modules.catalog.first { it.id == "dns" }
+                        if (!Modules.installed(ctx, m))
+                            "اول ماژول «DNS ملی» را از بالا دانلود کن (${m.sizeMb} مگ)"
+                        else {
+                            val workDir = File(ctx.filesDir, "dns").apply { mkdirs() }.absolutePath
+                            val json = if (engine == "masterdns")
+                                DnsConfig.masterDns(workDir, domain, key, 1, resolver)
+                            else DnsConfig.vay(engine, domain, key,
+                                if (resolver.contains(":")) resolver else "$resolver:53", "udp")
+                            ModuleCore.start(ctx, "dns", json)
+                        }
+                    }
+                    withContext(Dispatchers.Main) { busy = false; onMsg(r) }
+                }
+            }) { Text(if (busy) "در حال اتصال…" else "اتصال با $engine") }
+            Text("راه‌اندازی سرور: MasterDnsVPN / vaydns-server / dnstt-server / " +
+                "slipstream-server روی VPS خودت + رکورد NS دامنه به آن. " +
+                "اتصال فقط وقتی «وصل شد» می‌گوید که ترافیک واقعی از تونل رد شده باشد.",
+                color = Muted, fontSize = 12.sp)
         }
     }
 }
@@ -759,7 +837,7 @@ fun ProfileTab(ctx: Context, count: Int) {
             Text("ذخیره ایمیل") } }
         item { Text("هسته فایرفاکس مرحله ۴ می‌آید؛ رمزت را اینجا نزن، ورود داخل خود هسته انجام می‌شود.",
             color = Muted, fontSize = 13.sp) }
-        item { Text("جوجه VPN نسخه ۱.۵.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
+        item { Text("جوجه VPN نسخه ۱.۶.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
     }
 }
 

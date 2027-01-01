@@ -13,3 +13,5 @@
 - Tor module (downloadable, modules/tor): Tor / tor-android (info.guardianproject:tor-android) — BSD-3-Clause; IPtProxy (com.netzarchitekten:IPtProxy, lyrebird + snowflake) — MIT / BSD-3-Clause. Pinned versions + SHA-256 in .github/workflows/module-tor.yml
 - NaiveProxy — bundled in sing-box libbox (with_naive_outbound, SagerNet cronet-go); NaiveProxy/Chromium cronet BSD-3-Clause
 - UI layout inspired by MLM VPN (mlmvpn/mlmvpn_android, GPLv3) — original implementation, no assets/icons/code copied
+- DNS module (downloadable, modules/dns): MasterDnsVPN — masterking32, MIT, pinned commit in .github/workflows/module-dns.yml (facade injected into pinned clone in CI; no upstream code in this repo); VayDNS — net2share, CC0-1.0, pinned commit (dnstt via its DnsttCompat wire format)
+- Slipstream (bundled executable libslipstream_client.so) — Mygod/slipstream-rust, Apache-2.0, pinned commit in .github/workflows/build.yml

@@ -22,6 +22,7 @@ object ModuleLoader {
         "warp" -> "ir.joje.module.warp.WarpModule"
         "amneziawg" -> "ir.joje.module.amneziawg.AmneziaWgModule"
         "tor" -> "ir.joje.module.tor.TorModule"
+        "dns" -> "ir.joje.module.dns.DnsModule"
         else -> null
     }
 

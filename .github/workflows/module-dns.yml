@@ -1,0 +1,138 @@
+name: Module DNS (MasterDNS+VayDNS+dnstt)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "modules/dns/**"
+      - ".github/workflows/module-dns.yml"
+permissions:
+  contents: write
+concurrency:
+  group: module-dns
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: "28.0.13004108"
+      # Pinned upstreams (never latest): MasterDnsVPN MIT, VayDNS CC0.
+      MASTERDNS_SHA: "f6432df54cbc6f4c3a3ee30591f0ea663c67f7d4"
+      VAYDNS_SHA: "b157f5d70f64702fea983001133960f086958331"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.27.5" }
+      - name: Install SDK + NDK 28
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;$NDK_VERSION"
+      - name: Install gomobile
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/gomobile" init
+          go version
+      - name: Clone pinned MasterDnsVPN + inject facade
+        run: |
+          set -euo pipefail
+          git clone https://github.com/masterking32/MasterDnsVPN /tmp/mdns
+          cd /tmp/mdns && git checkout -q "$MASTERDNS_SHA"
+          test "$(git rev-parse HEAD)" = "$MASTERDNS_SHA"
+          # MasterDnsVPN's module is masterdnsvpn-go with internal/
+          # packages: our facade must live inside the clone to import
+          # the client. No upstream code is copied into our repo.
+          mkdir -p joje/facade
+          cp "$GITHUB_WORKSPACE/modules/dns/facade/facade.go" joje/facade/
+          go get "github.com/net2share/vaydns@$VAYDNS_SHA"
+          go mod tidy
+          go vet ./joje/facade/
+          go get -tool golang.org/x/mobile/cmd/gobind@latest
+      - name: gomobile bind android/arm64 api26
+        working-directory: /tmp/mdns
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          gomobile bind -target=android/arm64 -androidapi 26 -ldflags="-s -w" -o /tmp/dns.aar ./joje/facade
+          ls -la /tmp/dns.aar
+          unzip -l /tmp/dns.aar
+      - name: Package dns-arm64.zip (module.json + classes.dex + lib/arm64-v8a/*.so)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/aar /tmp/pkg /tmp/classes /tmp/wrapper-classes
+          mkdir -p /tmp/aar /tmp/pkg/lib/arm64-v8a /tmp/classes /tmp/wrapper-classes
+          unzip -q /tmp/dns.aar -d /tmp/aar
+          find /tmp/aar/jni -mindepth 1 -maxdepth 1 -type d ! -name 'arm64-v8a' -exec rm -rf {} +
+          cp /tmp/aar/jni/arm64-v8a/*.so /tmp/pkg/lib/arm64-v8a/
+          test -s /tmp/pkg/lib/arm64-v8a/libgojni.so
+          unzip -q /tmp/aar/classes.jar -d /tmp/classes
+          javac -encoding UTF-8 -cp /tmp/aar/classes.jar -d /tmp/wrapper-classes \
+            modules/dns/wrapper/ir/joje/module/dns/DnsModule.java
+          "$ANDROID_HOME/build-tools/34.0.0/d8" --min-api 26 \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
+            --output /tmp/pkg \
+            $(find /tmp/classes /tmp/wrapper-classes -name '*.class')
+          test -s /tmp/pkg/classes.dex
+          "$ANDROID_HOME/build-tools/34.0.0/dexdump" /tmp/pkg/classes.dex > /tmp/dexdump.txt
+          grep -q "Lir/joje/module/dns/DnsModule;" /tmp/dexdump.txt
+          grep -q "Lfacade/Facade;" /tmp/dexdump.txt
+          cat > /tmp/pkg/module.json <<EOF
+          {
+            "engine": "dns",
+            "name": "DNS ملی: MasterDNS + VayDNS + dnstt",
+            "version": "1.0.0",
+            "abi": "arm64-v8a",
+            "minSdk": 26,
+            "entryClass": "ir.joje.module.dns.DnsModule",
+            "process": ":engine_dns",
+            "socksPort": 10815,
+            "files": ["module.json", "classes.dex", "lib/arm64-v8a/libgojni.so"],
+            "upstream": {"masterking32/MasterDnsVPN": "$MASTERDNS_SHA", "net2share/vaydns": "$VAYDNS_SHA"},
+            "licenses": ["MasterDnsVPN — MIT (masterking32)", "VayDNS — CC0-1.0 (net2share); dnstt compat wire format", "Joje VPN2 facade/wrapper — GPL-3.0"],
+            "notes": "Own Go runtime: load only in :engine_dns, never with libbox. Every engine needs the user's own delegated domain + server on UDP/53 with SOCKS5 behind it; no public server bundled. start(configJson) returns 10815 only after a real CONNECT through the tunnel. Slipstream is bundled in the APK, not here (downloaded exec cannot run)."
+          }
+          EOF
+          python3 -m json.tool /tmp/pkg/module.json > /dev/null
+          cd /tmp/pkg && zip -r -9 /tmp/dns-arm64.zip module.json classes.dex lib
+          unzip -l /tmp/dns-arm64.zip
+          cd /tmp && sha256sum dns-arm64.zip | tee dns-arm64.zip.sha256
+          echo "SIZE_BYTES=$(stat -c%s /tmp/dns-arm64.zip)" >> "$GITHUB_ENV"
+          echo "SHA256=$(cut -d' ' -f1 /tmp/dns-arm64.zip.sha256)" >> "$GITHUB_ENV"
+      - name: Publish to modules-v1 release
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          set -euo pipefail
+          if ! gh release view modules-v1 >/dev/null 2>&1; then
+            gh release create modules-v1 \
+              --title "Engine modules v1" \
+              --notes "Downloadable engine modules for Joje VPN2 (arm64-v8a). Each module zip contains module.json + classes.dex + lib/arm64-v8a/*.so and must run in its own process. Verify the .sha256 sidecar before loading."
+          fi
+          gh release upload modules-v1 /tmp/dns-arm64.zip /tmp/dns-arm64.zip.sha256 --clobber
+      - name: Verify published asset (download back + hash check)
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          set -euo pipefail
+          gh release view modules-v1 --json assets \
+            --jq '.assets[] | select(.name | startswith("dns-")) | "\(.name) \(.size) bytes \(.digest // "no-digest")"'
+          rm -rf /tmp/verify && mkdir -p /tmp/verify
+          gh release download modules-v1 -p 'dns-arm64.zip' -p 'dns-arm64.zip.sha256' -D /tmp/verify
+          cd /tmp/verify && sha256sum -c dns-arm64.zip.sha256
+          unzip -l dns-arm64.zip
+          {
+            echo "### dns-arm64.zip"
+            echo "- size: $SIZE_BYTES bytes"
+            echo "- sha256: \`$SHA256\`"
+            echo "- MasterDnsVPN pin: \`$MASTERDNS_SHA\`"
+            echo "- VayDNS pin: \`$VAYDNS_SHA\`"
+            echo "- release: modules-v1"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dns-arm64
+          path: |
+            /tmp/dns-arm64.zip
+            /tmp/dns-arm64.zip.sha256

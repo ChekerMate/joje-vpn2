@@ -31,7 +31,7 @@ object Modules {
             sha256 = "0bd9900965733d9afe2ac1cb4d263fc3862359aa6d0a990ab30a106f83db56ce",
             note = "بریج Snowflake داخلی؛ کند، بوت‌استرپ تا ۲ دقیقه"),
         Module("firefox", "Firefox / Arman", "firefox-arm64.zip", 20),
-        Module("dns", "DNS ملی: Master/Vay/dnstt", "dns-arm64.zip", 12),
+        Module("dns", "DNS ملی: Master/Vay/dnstt", "dns-arm64.zip", 12, note = "سرور و دامنه خودت لازم دارد (UDP/53)"),
         Module("thefeed", "thefeed", "thefeed-arm64.zip", 8),
         Module("openvpn", "OpenVPN3", "openvpn-arm64.zip", 5, note = "OpenVPN3 مالک TUN می‌خواهد؛ با ماژول SOCKS نمی‌خواند، هنوز منتشر نشده"),
         Module("openconnect", "OpenConnect", "openconnect-arm64.zip", 4),

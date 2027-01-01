@@ -355,7 +355,15 @@ per-engine notices + source links in NOTICE.md and in the module manifest.
   (Apache-2.0 over AGPL-3.0 core) still needs verification. The app
   keeps honest `.ovpn` profile validation only. Revisit as its own
   TUN-owning stage if Joje demands real OpenVPN.
-- **Remaining engines:** national DNS (MasterDNS/VayDNS/dnstt) +
-  Slipstream, Firefox/Arman + thefeed, mihomo / OpenConnect /
-  strongSwan, Psiphon (needs sponsor ID) / Lantern (external),
-  OpenVPN3 (TUN-owner redesign, above).
+- **Stage 5 national DNS: DONE** — downloadable `dns-arm64.zip`
+  (`modules/dns/`, `.github/workflows/module-dns.yml`, release
+  `modules-v1`): MasterDNS (pinned clone + injected facade, internal/
+  packages) + VayDNS + dnstt-compat in one gomobile AAR, `:engine_dns`,
+  SOCKS 127.0.0.1:10815, returns only after a real CONNECT through the
+  tunnel. Slipstream bundled in APK as `libslipstream_client.so`
+  exec (downloaded exec cannot run), SOCKS front 10817. All four need
+  the user's own delegated domain + server UDP/53 — setup screen says
+  so; no public server bundled. Real-server test on A21s pending.
+- **Remaining engines:** Firefox/Arman + thefeed, mihomo /
+  OpenConnect / strongSwan, Psiphon (needs sponsor ID) / Lantern
+  (external), OpenVPN3 (TUN-owner redesign, above).

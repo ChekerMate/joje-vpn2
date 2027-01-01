@@ -29,6 +29,87 @@ jobs:
           strings /tmp/libbox.so | grep -m1 "with_naive_outbound"
           strings /tmp/libbox.so | grep -qi -m1 "cronet"
           strings /tmp/libbox.so | grep -m1 "protocol/naive"
+      # Slipstream (stage 5): bundled executable, NOT a downloadable module.
+      # A downloaded file cannot be exec'd from app-writable storage
+      # (W^X/SELinux), so slipstream-client ships in jniLibs as
+      # libslipstream_client.so and runs from nativeLibraryDir via
+      # ProcessBuilder (useLegacyPackaging=true extracts it). See
+      # modules/slipstream/README.md. Upstream: Mygod/slipstream-rust,
+      # Apache-2.0, pinned commit below (its deprecation-notice commit;
+      # upstream CI has no Android job, but scripts/build_picoquic.sh and
+      # crates/slipstream-ffi/build/{android,cc,openssl,picoquic}.rs have
+      # explicit Android paths, so this step is the first real test).
+      - name: Build slipstream-client arm64 (bundled libslipstream_client.so)
+        env:
+          ANDROID_NDK_HOME: "${{ env.ANDROID_HOME }}/ndk/28.0.13004108"
+          ANDROID_NDK_ROOT: "${{ env.ANDROID_HOME }}/ndk/28.0.13004108"
+          ANDROID_ABI: "arm64-v8a"
+          ANDROID_PLATFORM: "android-26"
+          SLIPSTREAM_COMMIT: "7de506b222c83ae97a19a618e33fe26899af1bd5"
+        run: |
+          set -euo pipefail
+          # cmake: picoquic/picoltls cross-build. perl+make: vendored
+          # OpenSSL (openssl-src) build. No host libssl-dev on purpose:
+          # OpenSSL must be the vendored static Android build, never the
+          # runner's x86_64 shared libs.
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config perl make
+          rm -rf /tmp/slipstream-rust
+          git clone https://github.com/Mygod/slipstream-rust /tmp/slipstream-rust
+          cd /tmp/slipstream-rust
+          git checkout --detach "$SLIPSTREAM_COMMIT"
+          test "$(git rev-parse HEAD)" = "$SLIPSTREAM_COMMIT"
+          # picoquic fork submodule (vendor/picoquic); picotls is fetched
+          # by picoquic's CMake FetchContent during the build.
+          git submodule update --init --recursive
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          # slipstream-ffi/build/cc.rs: for Android targets it takes the C
+          # compiler from RUST_ANDROID_GRADLE_CC, else $CC, else host "cc"
+          # (which would silently build x86_64 objects). cargo-ndk only
+          # sets CC_aarch64_linux_android, so set the upstream variables
+          # explicitly. Same for the archiver (RUST_ANDROID_GRADLE_AR).
+          export RUST_ANDROID_GRADLE_CC="$NDK_BIN/aarch64-linux-android26-clang"
+          export RUST_ANDROID_GRADLE_AR="$NDK_BIN/llvm-ar"
+          test -x "$RUST_ANDROID_GRADLE_CC"
+          # openssl-vendored: openssl-sys builds static OpenSSL for
+          # aarch64-linux-android and slipstream-ffi passes its install
+          # root to picoquic's CMake (OPENSSL_USE_STATIC_LIBS=TRUE), so
+          # picoquic/picotls and the Rust client share one static OpenSSL.
+          # picoquic-minimal-build: core lib only, no demo/http/logreader.
+          # build_picoquic.sh adds the NDK CMake toolchain file +
+          # ANDROID_ABI/ANDROID_PLATFORM and disables picotls fusion.
+          cargo ndk -t arm64-v8a --platform 26 build --release --locked \
+            -p slipstream-client \
+            --features openssl-vendored,picoquic-minimal-build
+          SRC="target/aarch64-linux-android/release/slipstream-client"
+          test -s "$SRC"
+          DEST_DIR="$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$DEST_DIR"
+          cp "$SRC" "$DEST_DIR/libslipstream_client.so"
+          chmod +x "$DEST_DIR/libslipstream_client.so"
+          BIN="$DEST_DIR/libslipstream_client.so"
+          ls -la "$BIN"
+          sha256sum "$BIN"
+          # Verify: aarch64 PIE executable (exec'd from nativeLibraryDir,
+          # not dlopen'd), sane size, and no dynamic OpenSSL dependency
+          # (Android has no libssl.so/libcrypto.so for apps to link).
+          file "$BIN" | tee /tmp/slipstream-file.txt
+          grep -qi "aarch64" /tmp/slipstream-file.txt
+          grep -qiE "pie executable|shared object" /tmp/slipstream-file.txt
+          SIZE="$(stat -c%s "$BIN")"
+          echo "libslipstream_client.so size: $SIZE bytes"
+          test "$SIZE" -gt 1000000
+          test "$SIZE" -lt 40000000
+          "$NDK_BIN/llvm-readelf" -h "$BIN" | grep -E "Type:|Machine:"
+          "$NDK_BIN/llvm-readelf" -h "$BIN" | grep -q "AArch64"
+          "$NDK_BIN/llvm-readelf" -d "$BIN" | grep "NEEDED" || true
+          if "$NDK_BIN/llvm-readelf" -d "$BIN" | grep -E "libssl|libcrypto"; then
+            echo "ERROR: dynamic OpenSSL dependency; vendored static build failed" >&2
+            exit 1
+          fi
+          strings "$BIN" | grep -m1 "tcp-listen-host"
       - uses: gradle/actions/setup-gradle@v3
         with: { gradle-version: "8.13" }
       - name: Build release APK

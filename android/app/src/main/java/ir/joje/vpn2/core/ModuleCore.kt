@@ -28,6 +28,10 @@ object ModuleCore {
                 // ("direct" / "obfs4:<bridge line>"), default Snowflake.
                 "tor" -> File(context.filesDir, "tor").apply { mkdirs() }.absolutePath +
                     (link?.takeIf { it.isNotBlank() }?.let { "|$it" } ?: "")
+                // DNS arg = config JSON built by the setup screen
+                // (engine/domain/key-or-pubkey/resolvers, own server).
+                "dns" -> link?.takeIf { it.contains("\"engine\"") }
+                    ?: return@withContext "اول در تب موتورها سرور DNS خودت را تنظیم کن"
                 else -> return@withContext "ماژول ناشناخته"
             }
             val statusFile = File(context.filesDir, "engine-$moduleId.status")
@@ -40,7 +44,7 @@ object ModuleCore {
             var port = -1
             // Tor bootstrap over Snowflake can take ~2 minutes on a
             // filtered line; other modules come up in seconds.
-            repeat(if (moduleId == "tor") 650 else 150) {
+            repeat(if (moduleId == "tor" || moduleId == "dns") 700 else 150) {
                 if (statusFile.exists()) {
                     val s = statusFile.readText().trim()
                     if (s.startsWith("OK:")) { port = s.removePrefix("OK:").toIntOrNull() ?: -1; return@repeat }
@@ -71,11 +75,12 @@ object ModuleCore {
         "warp" -> EngineServiceWarp::class.java
         "amneziawg" -> EngineServiceAmneziaWg::class.java
         "tor" -> EngineServiceTor::class.java
+        "dns" -> EngineServiceDns::class.java
         else -> EngineService::class.java
     }
 
     fun stop(context: Context) {
-        for (id in listOf("xray", "warp", "amneziawg", "tor")) {
+        for (id in listOf("xray", "warp", "amneziawg", "tor", "dns")) {
             context.startService(Intent(context, serviceClass(id)).apply {
                 action = EngineService.ACTION_STOP
             })
