@@ -1,0 +1,125 @@
+name: Build Xray module
+# Downloadable Xray module from the official XTLS/libXray Android AAR.
+# Pinned tag + SHA-256 (GitHub release asset digest); bump deliberately,
+# upstream does not guarantee API stability. Publishes xray-arm64.zip to
+# the modules-v1 release the app downloads from.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "modules/xray/**"
+      - ".github/workflows/module-xray.yml"
+permissions:
+  contents: write
+env:
+  LIBXRAY_TAG: v26.12.31
+  LIBXRAY_SHA256: df683072476742bb16b1849dac2134f37ac4ace97fa4d53d18c60577f086bc0d
+  MODULE_FILE: xray-arm64.zip
+  RELEASE_TAG: modules-v1
+jobs:
+  module-xray:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Install Android build-tools (d8)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0"
+      - name: Download pinned libXray AAR and verify SHA-256
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o libxray-android.zip \
+            "https://github.com/XTLS/libXray/releases/download/${LIBXRAY_TAG}/libxray-android.zip"
+          echo "${LIBXRAY_SHA256}  libxray-android.zip" | sha256sum -c -
+          ls -la libxray-android.zip
+          unzip -l libxray-android.zip
+          unzip -o -q libxray-android.zip
+          AAR=$(find . -name libXray.aar | head -1)
+          test -n "$AAR"
+          echo "AAR: $AAR"
+          unzip -l "$AAR"
+          mkdir -p work/aar
+          unzip -o -q "$AAR" -d work/aar
+          test -s work/aar/classes.jar
+          test -s work/aar/jni/arm64-v8a/libgojni.so
+          unzip -l work/aar/classes.jar | grep -E 'libXray/LibXray\.class|go/Seq\.class'
+      - name: Compile wrapper against AAR classes
+        run: |
+          set -euo pipefail
+          mkdir -p work/classes
+          javac -source 8 -target 8 -encoding UTF-8 \
+            -cp work/aar/classes.jar \
+            -d work/classes \
+            modules/xray/src/ir/joje/module/xray/XrayModule.java
+          find work/classes -name '*.class'
+      - name: Dex wrapper + AAR classes (d8, arm64 module)
+        run: |
+          set -euo pipefail
+          mkdir -p work/dex
+          "$ANDROID_HOME/build-tools/34.0.0/d8" --release --min-api 26 \
+            --output work/dex \
+            work/aar/classes.jar $(find work/classes -name '*.class')
+          test -s work/dex/classes.dex
+          "$ANDROID_HOME/build-tools/34.0.0/dexdump" work/dex/classes.dex > work/dexdump.txt
+          grep -m1 'Lir/joje/module/xray/XrayModule;' work/dexdump.txt
+          grep -m1 'LlibXray/LibXray;' work/dexdump.txt
+          ls -la work/dex/
+      - name: Package module zip (arm64 only, deterministic)
+        run: |
+          set -euo pipefail
+          rm -rf stage && mkdir -p stage/lib/arm64-v8a
+          cp modules/xray/module.json stage/module.json
+          cp work/dex/classes.dex stage/classes.dex
+          cp work/aar/jni/arm64-v8a/libgojni.so stage/lib/arm64-v8a/libgojni.so
+          # Strip debug/symbol leftovers if any; keep the .so loadable.
+          "$ANDROID_HOME/ndk/28.0.13004108/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" \
+            --strip-unneeded stage/lib/arm64-v8a/libgojni.so 2>/dev/null || \
+            echo "llvm-strip unavailable/failed, shipping .so as-is"
+          find stage -exec touch -t 202701010000 {} +
+          (cd stage && zip -X -9 -r "../${MODULE_FILE}" module.json classes.dex lib/arm64-v8a/libgojni.so)
+          unzip -l "${MODULE_FILE}"
+          # Exactly the three module files, no other ABI sneaks in.
+          test "$(unzip -Z1 "${MODULE_FILE}" | wc -l)" = "3"
+          SIZE=$(stat -c%s "${MODULE_FILE}")
+          SHA=$(sha256sum "${MODULE_FILE}" | cut -d' ' -f1)
+          echo "MODULE_SIZE=${SIZE}" >> "$GITHUB_ENV"
+          echo "MODULE_SHA256=${SHA}" >> "$GITHUB_ENV"
+          {
+            echo "### Xray module"
+            echo "- libXray: ${LIBXRAY_TAG} (asset sha256 ${LIBXRAY_SHA256})"
+            echo "- file: ${MODULE_FILE}"
+            echo "- size: ${SIZE} bytes"
+            echo "- sha256: ${SHA}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "size=${SIZE} sha256=${SHA}"
+      - uses: actions/upload-artifact@v4
+        with: { name: xray-module, path: xray-arm64.zip }
+      - name: Publish to modules-v1 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release create "${RELEASE_TAG}" \
+              --title "Joje VPN2 downloadable modules" \
+              --notes "On-demand engine modules (arm64). The app downloads these on user tap and verifies SHA-256 before loading."
+          fi
+          gh release upload "${RELEASE_TAG}" "${MODULE_FILE}" --clobber
+          gh release view "${RELEASE_TAG}" --json assets \
+            --jq '.assets[] | "\(.name) \(.size) \(.digest // "") \(.url)"'
+      - name: Verify published asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+            --jq '.assets[] | select(.name=="xray-arm64.zip") | {name, size, digest, browser_download_url}'
+          ASSET_SIZE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${RELEASE_TAG}" \
+            --jq '.assets[] | select(.name=="xray-arm64.zip") | .size')
+          test -n "$ASSET_SIZE"
+          test "$ASSET_SIZE" = "$MODULE_SIZE"
+          echo "published ${MODULE_FILE}: ${ASSET_SIZE} bytes, sha256 ${MODULE_SHA256}"
+          echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/${MODULE_FILE}"
