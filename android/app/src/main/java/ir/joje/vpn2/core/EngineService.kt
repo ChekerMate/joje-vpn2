@@ -5,7 +5,7 @@ import android.content.Intent
 import android.os.IBinder
 
 /**
- * Hosts one downloaded engine module per process (:engine_xray / :engine_warp
+ * Hosts one downloaded engine module per process (:engine_xray / :engine_tor
  * in manifest). Engine exposes local SOCKS5; main process sing-box TUN points
  * its outbound at that SOCKS5. Status written to a file main process reads.
  */
@@ -19,10 +19,13 @@ open class EngineService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private var moduleId: String = ""
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
                 val id = intent.getStringExtra(EXTRA_MODULE).orEmpty()
+                moduleId = id
                 val arg = intent.getStringExtra(EXTRA_ARG).orEmpty()
                 Thread {
                     val status = try {
@@ -35,7 +38,18 @@ open class EngineService : Service() {
                     java.io.File(filesDir, "engine-$id.status").writeText(status)
                 }.start()
             }
-            ACTION_STOP -> { ModuleLoader.stop(); stopSelf() }
+            ACTION_STOP -> {
+                if (moduleId == "tor") {
+                    // tor_main cannot restart in the same process after
+                    // it exits, so :engine_tor must die on stop; the
+                    // next Tor start gets a fresh process.
+                    Thread {
+                        ModuleLoader.stop()
+                        stopSelf()
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }.start()
+                } else { ModuleLoader.stop(); stopSelf() }
+            }
         }
         return START_NOT_STICKY
     }
@@ -50,3 +64,4 @@ open class EngineService : Service() {
 class EngineServiceXray : EngineService()
 class EngineServiceWarp : EngineService()
 class EngineServiceAmneziaWg : EngineService()
+class EngineServiceTor : EngineService()

@@ -441,6 +441,13 @@ fun Engines() {
                             withContext(Dispatchers.Main) { msg = r }
                         }
                     }) { Text("اتصال WARP") }
+                    else if (installed && m.id == "tor") Button(onClick = {
+                        msg = "در حال اتصال Tor با Snowflake… بوت‌استرپ تا ۲ دقیقه طول می‌کشد، صبر کن 🐢"
+                        scope.launch(Dispatchers.IO) {
+                            val r = ModuleCore.start(ctx, "tor")
+                            withContext(Dispatchers.Main) { msg = r }
+                        }
+                    }) { Text("اتصال Tor") }
                     else if (installed) Text("نصب شده ✅", color = Teal)
                     else Button(onClick = {
                         msg = "در حال دانلود ${m.fa}…"
@@ -564,7 +571,7 @@ fun ProfileTab(ctx: Context, count: Int) {
             Text("ذخیره ایمیل") } }
         item { Text("هسته فایرفاکس مرحله ۴ می‌آید؛ رمزت را اینجا نزن، ورود داخل خود هسته انجام می‌شود.",
             color = Muted, fontSize = 13.sp) }
-        item { Text("جوجه VPN نسخه ۱.۳.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
+        item { Text("جوجه VPN نسخه ۱.۴.۰ — ساخته‌شده برای جوجه 🐣", color = Muted, fontSize = 12.sp) }
     }
 }
 

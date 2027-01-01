@@ -24,6 +24,10 @@ object ModuleCore {
                 "warp" -> File(context.filesDir, "warp").apply { mkdirs() }.absolutePath
                 "amneziawg" -> link?.takeIf { it.contains("[Interface]") }
                     ?: return@withContext "کانفیگ AmneziaWG (.conf) انتخاب نشده"
+                // Tor arg = working dir; link may carry a mode suffix
+                // ("direct" / "obfs4:<bridge line>"), default Snowflake.
+                "tor" -> File(context.filesDir, "tor").apply { mkdirs() }.absolutePath +
+                    (link?.takeIf { it.isNotBlank() }?.let { "|$it" } ?: "")
                 else -> return@withContext "ماژول ناشناخته"
             }
             val statusFile = File(context.filesDir, "engine-$moduleId.status")
@@ -34,7 +38,9 @@ object ModuleCore {
                 putExtra(EngineService.EXTRA_ARG, arg)
             })
             var port = -1
-            repeat(150) {
+            // Tor bootstrap over Snowflake can take ~2 minutes on a
+            // filtered line; other modules come up in seconds.
+            repeat(if (moduleId == "tor") 650 else 150) {
                 if (statusFile.exists()) {
                     val s = statusFile.readText().trim()
                     if (s.startsWith("OK:")) { port = s.removePrefix("OK:").toIntOrNull() ?: -1; return@repeat }
@@ -42,7 +48,7 @@ object ModuleCore {
                 }
                 delay(200)
             }
-            if (port <= 0) return@withContext "موتور ${m.fa} در ۳۰ ثانیه بالا نیامد؛ لاگ را ببین"
+            if (port <= 0) return@withContext "موتور ${m.fa} بالا نیامد؛ لاگ را ببین"
             // TUN via sing-box -> engine SOCKS5
             JojeVpnService.lastStatus = ""
             context.startService(Intent(context, JojeVpnService::class.java).apply {
@@ -64,11 +70,12 @@ object ModuleCore {
         "xray" -> EngineServiceXray::class.java
         "warp" -> EngineServiceWarp::class.java
         "amneziawg" -> EngineServiceAmneziaWg::class.java
+        "tor" -> EngineServiceTor::class.java
         else -> EngineService::class.java
     }
 
     fun stop(context: Context) {
-        for (id in listOf("xray", "warp", "amneziawg")) {
+        for (id in listOf("xray", "warp", "amneziawg", "tor")) {
             context.startService(Intent(context, serviceClass(id)).apply {
                 action = EngineService.ACTION_STOP
             })

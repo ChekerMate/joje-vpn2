@@ -21,5 +21,6 @@
         <service android:name=".core.EngineServiceXray" android:exported="false" android:process=":engine_xray" />
         <service android:name=".core.EngineServiceWarp" android:exported="false" android:process=":engine_warp" />
         <service android:name=".core.EngineServiceAmneziaWg" android:exported="false" android:process=":engine_amneziawg" />
+        <service android:name=".core.EngineServiceTor" android:exported="false" android:process=":engine_tor" />
     </application>
 </manifest>

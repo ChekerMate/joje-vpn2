@@ -21,6 +21,7 @@ object ModuleLoader {
         "xray" -> "ir.joje.module.xray.XrayModule"
         "warp" -> "ir.joje.module.warp.WarpModule"
         "amneziawg" -> "ir.joje.module.amneziawg.AmneziaWgModule"
+        "tor" -> "ir.joje.module.tor.TorModule"
         else -> null
     }
 

@@ -331,3 +331,31 @@ BSD-style: JSch. **Unverified — check before shipping:** Aether core,
 thefeed, tim06 OpenVPN wrapper claims, community Arti wrappers.
 Our app is GPL-3.0, which accommodates the copyleft engines above; keep
 per-engine notices + source links in NOTICE.md and in the module manifest.
+
+## Stage status (2027-01-01)
+
+- **Stage 4 Tor+Snowflake: DONE** — downloadable `tor-arm64.zip` module
+  (`modules/tor/`, `.github/workflows/module-tor.yml`, release
+  `modules-v1`): tor-android 0.4.9.18.1 `libtor.so` run in-process via
+  a JNI shim (`dlopen` + `tor_main`, downloaded `.so` cannot be
+  exec'd) + IPtProxy 5.11.0 Snowflake/obfs4, both AARs pinned by
+  SHA-256, arm64 only, GeoIP not shipped (size). Runs in `:engine_tor`,
+  SOCKS 127.0.0.1:10813, returns only at bootstrap 100%; host kills
+  the process on stop (`tor_main` is one-shot). Real bootstrap on
+  Joje's A21s / Iran line still untested.
+- **OpenVPN3: assessed, NOT shipped (no fake).** Community Maven
+  `io.github.tim06:openvpn` 1.1.3 exists, but OpenVPN3's client API
+  wants to own the `VpnService` TUN through TunBuilder callbacks
+  (routes/DNS/TUN fd negotiation with the app), which conflicts with
+  our SOCKS-module pattern where sing-box owns the TUN and engines
+  expose local SOCKS5. A clean design would need OpenVPN3 as the TUN
+  owner for that session (separate VpnService flow, bypassing
+  sing-box) or a TUN-fd-passing bridge into sing-box — neither fits
+  the current module contract, and the wrapper's license claim
+  (Apache-2.0 over AGPL-3.0 core) still needs verification. The app
+  keeps honest `.ovpn` profile validation only. Revisit as its own
+  TUN-owning stage if Joje demands real OpenVPN.
+- **Remaining engines:** national DNS (MasterDNS/VayDNS/dnstt) +
+  Slipstream, Firefox/Arman + thefeed, mihomo / OpenConnect /
+  strongSwan, Psiphon (needs sponsor ID) / Lantern (external),
+  OpenVPN3 (TUN-owner redesign, above).

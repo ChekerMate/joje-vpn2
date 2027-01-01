@@ -1,0 +1,144 @@
+name: Module Tor
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "modules/tor/**"
+      - ".github/workflows/module-tor.yml"
+permissions:
+  contents: write
+concurrency:
+  group: module-tor
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: "28.0.13004108"
+      TOR_VERSION: "0.4.9.18.1"
+      TOR_SHA256: "85083f2e4dcffdda46849b10cda81cbfaf7e484fb0fad3c23b91ee5f7c9ab061"
+      IPT_VERSION: "5.11.0"
+      IPT_SHA256: "983760a91867b61c40724cb3cb61052856e96308b529cb6dd0aa2f57879b718a"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Install SDK + NDK 28
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;$NDK_VERSION"
+      - name: Download pinned AARs from Maven Central + verify SHA-256
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/tor.aar "https://repo1.maven.org/maven2/info/guardianproject/tor-android/$TOR_VERSION/tor-android-$TOR_VERSION.aar"
+          curl -fsSL -o /tmp/ipt.aar "https://repo1.maven.org/maven2/com/netzarchitekten/IPtProxy/$IPT_VERSION/IPtProxy-$IPT_VERSION.aar"
+          echo "$TOR_SHA256  /tmp/tor.aar" | sha256sum -c -
+          echo "$IPT_SHA256  /tmp/ipt.aar" | sha256sum -c -
+          ls -la /tmp/tor.aar /tmp/ipt.aar
+      - name: Compile JNI shim (libjojetor.so, arm64, api26)
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          mkdir -p /tmp/shim
+          "$CC" -O2 -fPIC -shared -Wall -Wextra \
+            -o /tmp/shim/libjojetor.so modules/tor/jni/jojetor.c -ldl -llog
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" /tmp/shim/libjojetor.so
+          ls -la /tmp/shim/libjojetor.so
+          # The shim must export the JNI entry points TorNative declares.
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D /tmp/shim/libjojetor.so \
+            | grep -E "Java_ir_joje_module_tor_TorNative_(runTor|lastError)"
+      - name: Package tor-arm64.zip (module.json + classes.dex + lib/arm64-v8a/*.so)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/toraar /tmp/iptaarr /tmp/pkg /tmp/classes /tmp/wrapper-classes
+          mkdir -p /tmp/toraar /tmp/iptaarr /tmp/pkg/lib/arm64-v8a /tmp/classes /tmp/wrapper-classes
+          unzip -q /tmp/tor.aar -d /tmp/toraar
+          unzip -q /tmp/ipt.aar -d /tmp/iptaarr
+          # arm64 only: take exactly the arm64-v8a .so from each AAR.
+          # GeoIP (res/raw/geoip + geoip6, ~27 MB raw) is deliberately
+          # not shipped; Tor works without it.
+          cp /tmp/toraar/jni/arm64-v8a/libtor.so /tmp/pkg/lib/arm64-v8a/
+          cp /tmp/iptaarr/jni/arm64-v8a/libgojni.so /tmp/pkg/lib/arm64-v8a/
+          cp /tmp/shim/libjojetor.so /tmp/pkg/lib/arm64-v8a/
+          # libtor.so must export tor_main for the in-process JNI route.
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D /tmp/pkg/lib/arm64-v8a/libtor.so \
+            | grep -w "tor_main"
+          file /tmp/pkg/lib/arm64-v8a/*.so
+          # Compile the Java wrapper against the IPtProxy classes, then
+          # dex wrapper + IPtProxy classes together into classes.dex.
+          # (tor-android's own classes.jar is not needed: we drive Tor
+          # through torrc + the control port ourselves.)
+          unzip -q /tmp/iptaarr/classes.jar -d /tmp/classes
+          javac -encoding UTF-8 -cp /tmp/iptaarr/classes.jar -d /tmp/wrapper-classes \
+            modules/tor/wrapper/ir/joje/module/tor/TorModule.java \
+            modules/tor/wrapper/ir/joje/module/tor/TorNative.java
+          "$ANDROID_HOME/build-tools/34.0.0/d8" --min-api 26 \
+            --lib "$ANDROID_HOME/platforms/android-34/android.jar" \
+            --output /tmp/pkg \
+            $(find /tmp/classes /tmp/wrapper-classes -name '*.class')
+          test -s /tmp/pkg/classes.dex
+          # Dex must contain our entry class and the IPtProxy classes.
+          "$ANDROID_HOME/build-tools/34.0.0/dexdump" /tmp/pkg/classes.dex > /tmp/dexdump.txt
+          grep -q "Lir/joje/module/tor/TorModule;" /tmp/dexdump.txt
+          grep -q "LIPtProxy/Controller;" /tmp/dexdump.txt
+          cat > /tmp/pkg/module.json <<EOF
+          {
+            "engine": "tor",
+            "name": "Tor + Snowflake",
+            "version": "1.0.0",
+            "abi": "arm64-v8a",
+            "minSdk": 26,
+            "entryClass": "ir.joje.module.tor.TorModule",
+            "process": ":engine_tor",
+            "socksPort": 10813,
+            "files": ["module.json", "classes.dex", "lib/arm64-v8a/libtor.so", "lib/arm64-v8a/libgojni.so", "lib/arm64-v8a/libjojetor.so"],
+            "upstream": {"tor-android": "$TOR_VERSION", "IPtProxy": "$IPT_VERSION"},
+            "licenses": ["Tor / tor-android — BSD-3-Clause (Tor Project / Guardian Project)", "IPtProxy — MIT (tladesignz); lyrebird + snowflake — BSD-3-Clause", "Joje VPN2 wrapper/JNI shim — GPL-3.0"],
+            "notes": "Own process only (:engine_tor; IPtProxy Go runtime, never with libbox). Tor runs in-process: libjojetor.so dlopens libtor.so and calls tor_main (downloaded .so cannot be exec'd). start(dir) defaults to built-in Snowflake bridges; start(dir|direct) no bridges; start(dir|obfs4:<bridge line>) custom obfs4. Returns 10813 only at bootstrap 100%. tor_main cannot restart in-process: host must kill :engine_tor on stop. GeoIP not shipped (size); Tor routes fine without it."
+          }
+          EOF
+          python3 -m json.tool /tmp/pkg/module.json > /dev/null
+          cd /tmp/pkg && zip -r -9 /tmp/tor-arm64.zip module.json classes.dex lib
+          unzip -l /tmp/tor-arm64.zip
+          cd /tmp && sha256sum tor-arm64.zip | tee tor-arm64.zip.sha256
+          echo "SIZE_BYTES=$(stat -c%s /tmp/tor-arm64.zip)" >> "$GITHUB_ENV"
+          echo "SHA256=$(cut -d' ' -f1 /tmp/tor-arm64.zip.sha256)" >> "$GITHUB_ENV"
+      - name: Publish to modules-v1 release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view modules-v1 >/dev/null 2>&1; then
+            gh release create modules-v1 \
+              --title "Engine modules v1" \
+              --notes "Downloadable engine modules for Joje VPN2 (arm64-v8a). Each module zip contains module.json + classes.dex + lib/arm64-v8a/*.so and must run in its own process. Verify the .sha256 sidecar before loading."
+          fi
+          gh release upload modules-v1 /tmp/tor-arm64.zip /tmp/tor-arm64.zip.sha256 --clobber
+      - name: Verify published asset (download back + hash check)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view modules-v1 --json assets \
+            --jq '.assets[] | select(.name | startswith("tor-")) | "\(.name) \(.size) bytes \(.digest // "no-digest")"'
+          rm -rf /tmp/verify && mkdir -p /tmp/verify
+          gh release download modules-v1 -p 'tor-arm64.zip' -p 'tor-arm64.zip.sha256' -D /tmp/verify
+          cd /tmp/verify && sha256sum -c tor-arm64.zip.sha256
+          unzip -l tor-arm64.zip
+          {
+            echo "### tor-arm64.zip"
+            echo "- size: $SIZE_BYTES bytes"
+            echo "- sha256: \`$SHA256\`"
+            echo "- tor-android pin: \`$TOR_VERSION\`"
+            echo "- IPtProxy pin: \`$IPT_VERSION\`"
+            echo "- release: modules-v1"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tor-arm64
+          path: |
+            /tmp/tor-arm64.zip
+            /tmp/tor-arm64.zip.sha256

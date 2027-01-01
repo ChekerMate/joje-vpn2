@@ -31,7 +31,7 @@ object Modules {
         Module("firefox", "Firefox / Arman", "firefox-arm64.zip", 20),
         Module("dns", "DNS ملی: Master/Vay/dnstt", "dns-arm64.zip", 12),
         Module("thefeed", "thefeed", "thefeed-arm64.zip", 8),
-        Module("openvpn", "OpenVPN3", "openvpn-arm64.zip", 5),
+        Module("openvpn", "OpenVPN3", "openvpn-arm64.zip", 5, note = "OpenVPN3 مالک TUN می‌خواهد؛ با ماژول SOCKS نمی‌خواند، هنوز منتشر نشده"),
         Module("openconnect", "OpenConnect", "openconnect-arm64.zip", 4),
         Module("strongswan", "IKEv2 strongSwan", "strongswan-arm64.zip", 12),
         // NaiveProxy is NOT a module: it is bundled in sing-box libbox
