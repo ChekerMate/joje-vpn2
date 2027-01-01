@@ -401,11 +401,37 @@ fun Configs(profiles: List<UiProfile>, ranked: List<Subs.Ranked>, status: String
 
 @Composable
 fun Engines() {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var msg by remember { mutableStateOf("") }
+    var refresh by remember { mutableIntStateOf(0) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("موتورها", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-        item { Text("وضعیت هر موتور صادقانه نوشته شده؛ دکمه جعلی نداریم. دوتا‌دوتا اضافه می‌شوند.",
+        item { Text("همه موتورها اینجان؛ سنگین‌ها ماژول قابل دانلودن تا APK پایه سبک بمونه. مجموع همه ماژول‌ها می‌تونه از ۱۵۰ مگ بگذره، خودت انتخاب می‌کنی کدوم رو بگیری.",
             color = Muted, fontSize = 13.sp) }
+        if (msg.isNotEmpty()) item { Text(msg, color = Teal) }
+        item { Text("ماژول‌های قابل دانلود", fontWeight = FontWeight.Bold) }
+        items(Modules.catalog) { m ->
+            val installed = remember(refresh) { Modules.installed(ctx, m) }
+            Card(colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(m.fa, fontWeight = FontWeight.Bold)
+                        Text("~${m.sizeMb} مگ${if (m.note.isNotEmpty()) " • ${m.note}" else ""}",
+                            color = Muted, fontSize = 12.sp)
+                    }
+                    if (installed) Text("نصب شده ✅", color = Teal)
+                    else Button(onClick = {
+                        msg = "در حال دانلود ${m.fa}…"
+                        scope.launch(Dispatchers.IO) {
+                            val r = Modules.download(ctx, m) {}
+                            withContext(Dispatchers.Main) { msg = r; refresh++ }
+                        }
+                    }) { Text("دانلود") }
+                }
+            }
+        }
+        item { Text("کاتالوگ کامل", fontWeight = FontWeight.Bold) }
         items(EngineCatalog.engines) { e ->
             Card(colors = CardDefaults.cardColors(containerColor = CardBg), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {

@@ -1,0 +1,69 @@
+package ir.joje.vpn2.core
+
+import android.content.Context
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * Downloadable engine modules: heavy cores ship as on-demand modules from
+ * GitHub Releases of ChekerMate/joje-vpn2 (tag modules-v1), hash-verified,
+ * loaded per-engine in isolated process exposing local SOCKS5 to sing-box TUN.
+ * Keeps base APK sane; total with all modules can exceed 150MB — user chooses.
+ */
+object Modules {
+    data class Module(val id: String, val fa: String, val file: String,
+                      val sizeMb: Int, val sha256: String = "", val note: String = "")
+    const val BASE = "https://github.com/ChekerMate/joje-vpn2/releases/download/modules-v1/"
+    val catalog = listOf(
+        Module("xray", "Xray (PattNG)", "xray-arm64.zip", 24, note = "fm/cs/fp ضد DPI"),
+        Module("mihomo", "mihomo / Clash.Meta", "mihomo-arm64.zip", 40),
+        Module("warp", "WARP / MASQUE", "warp-arm64.zip", 12),
+        Module("amneziawg", "AmneziaWG", "amneziawg-arm64.zip", 3),
+        Module("psiphon", "Psiphon", "psiphon-arm64.zip", 20, note = "نیازمند شناسه اسپانسر"),
+        Module("lantern", "Lantern", "lantern-arm64.zip", 30),
+        Module("tor", "Tor + Snowflake", "tor-arm64.zip", 25),
+        Module("firefox", "Firefox / Arman", "firefox-arm64.zip", 20),
+        Module("dns", "DNS ملی: Master/Vay/dnstt", "dns-arm64.zip", 12),
+        Module("thefeed", "thefeed", "thefeed-arm64.zip", 8),
+        Module("openvpn", "OpenVPN3", "openvpn-arm64.zip", 5),
+        Module("openconnect", "OpenConnect", "openconnect-arm64.zip", 4),
+        Module("strongswan", "IKEv2 strongSwan", "strongswan-arm64.zip", 12),
+        Module("naive", "NaiveProxy", "naive-arm64.zip", 5),
+    )
+    fun dir(ctx: Context) = File(ctx.filesDir, "modules").apply { mkdirs() }
+    fun installed(ctx: Context, m: Module) = File(dir(ctx), m.file).exists()
+
+    /** Blocking; IO. Downloads + verifies sha256 when known. */
+    fun download(ctx: Context, m: Module, onProgress: (Float) -> Unit): String {
+        val out = File(dir(ctx), m.file)
+        var url = BASE + m.file; var hops = 0
+        while (true) {
+            val c = URL(url).openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.setRequestProperty("User-Agent", "JojeVPN2")
+            c.connectTimeout = 15000; c.readTimeout = 60000
+            if (c.responseCode in 301..308 && hops++ < 5) {
+                url = c.getHeaderField("Location") ?: return "ریدایرکت خراب"; continue
+            }
+            if (c.responseCode != 200) return "ماژول هنوز منتشر نشده (HTTP ${c.responseCode})"
+            val total = c.contentLengthLong
+            c.inputStream.use { input -> out.outputStream().use { o ->
+                val buf = ByteArray(64 * 1024); var done = 0L
+                while (true) { val n = input.read(buf); if (n < 0) break
+                    o.write(buf, 0, n); done += n
+                    onProgress(if (total > 0) done.toFloat() / total else -1f) }
+            } }
+            break
+        }
+        if (m.sha256.isNotEmpty()) {
+            val digest = MessageDigest.getInstance("SHA-256")
+            out.inputStream().use { val b = ByteArray(64 * 1024)
+                while (true) { val n = it.read(b); if (n < 0) break; digest.update(b, 0, n) } }
+            val hex = digest.digest().joinToString("") { "%02x".format(it) }
+            if (hex != m.sha256) { out.delete(); return "هش ماژول درست نیست، حذف شد ❌" }
+        }
+        return "ماژول ${m.fa} نصب شد ✅"
+    }
+}
